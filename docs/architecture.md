@@ -7,6 +7,7 @@ IPs, codes) are placeholders here; they live only in GitHub settings and the dat
 
 Related: [ADR-0001 monorepo](adr/0001-typescript-monorepo.md) ·
 [ADR-0002 hosting and ingress](adr/0002-hosting-and-ingress.md) ·
+[ADR-0003 admin sign-in](adr/0003-admin-authentication.md) ·
 [infra runbook](../infra/README.md) · [Spec 0001 guest info sections](specs/0001-guest-info-sections.md)
 
 ## 1. System overview
@@ -20,7 +21,7 @@ flowchart LR
 
   subgraph cf[Cloudflare]
     edge[Edge<br/>DNS · TLS · WAF · rate limits]
-    access[Access<br/>email one-time PIN]
+    access[Access<br/>staging + previews]
     tunnel[Tunnel]
   end
 
@@ -48,9 +49,10 @@ flowchart LR
   end
 
   guest -- "HTTPS 443" --> edge
-  admin -- "HTTPS 443" --> access
+  admin -- "HTTPS 443" --> edge
   edge --> tunnel
-  access -- "signed JWT" --> tunnel
+  access -.-> tunnel
+  api -.->|"OAuth 443"| gh[GitHub sign-in]
   cfd -- "outbound 7844" --> tunnel
   cfd --> caddy
   caddy --> web
@@ -73,7 +75,7 @@ flowchart LR
 | Component                       | Role                                                    | Status                                           |
 | ------------------------------- | ------------------------------------------------------- | ------------------------------------------------ |
 | Cloudflare edge                 | DNS, TLS, WAF, rate limits, caching of public responses | ✅ DNS · 🔜 WAF/rate-limit rules                 |
-| Cloudflare Access               | Email PIN gate for staging, previews, `/admin`          | ✅ Terraform (staging, pre-launch prod)          |
+| Cloudflare Access               | Email PIN gate for staging and PR previews              | ✅ Terraform (staging, pre-launch prod)          |
 | Cloudflare Tunnel + cloudflared | Only path for web traffic into the host                 | ✅                                               |
 | Caddy (caddy-docker-proxy)      | Host/path routing from container labels                 | ✅                                               |
 | Docker socket proxy             | Read-only Docker API for Caddy                          | ✅                                               |
@@ -116,7 +118,7 @@ Local development (Compose) binds 3000, 4000 and 5432 to `127.0.0.1` only.
 | -------------------------- | -------------- | ----------------------------------------------- | ------------------ | --------- | --------------------- |
 | Anyone                     | yes            | no                                              | no                 | no        | no                    |
 | Household (code session)   | yes            | yes                                             | own household only | no        | no                    |
-| Admin (Access + allowlist) | yes            | yes                                             | all, audited       | yes       | no                    |
+| Admin (GitHub + allowlist) | yes            | yes                                             | all, audited       | yes       | no                    |
 | GitHub Actions             | no             | no                                              | no                 | no        | `deploy` user via SSH |
 | Owen (operator)            | yes            | yes                                             | yes                | yes       | SSH + Infra workflow  |
 
@@ -156,31 +158,41 @@ sequenceDiagram
   `Referrer-Policy: no-referrer`.
 - Revoking a code deletes its sessions; status is rechecked on every request.
 
-### Admin sign-in 🔜 (Access ✅)
+### Admin sign-in (GitHub + allowlist) 🔜
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant B as Browser
-  participant AC as Cloudflare Access
   participant A as api
+  participant G as GitHub
+  participant R as Redis
   participant P as Postgres
-  B->>AC: GET /admin
-  AC-->>B: email one-time PIN (allowlisted emails only)
-  B->>AC: PIN
-  AC->>A: request + Cf-Access-Jwt-Assertion
-  A->>A: verify JWT (RS256, team keys, aud tag, exp)
-  A->>P: email in admin_users?
-  alt yes
-    A-->>B: 200
-  else no
-    A-->>B: 403
+  B->>A: GET /admin (no admin session)
+  A-->>B: 302 to GitHub authorize (state + PKCE, no extra scopes)
+  B->>G: sign in (GitHub 2FA)
+  G-->>B: 302 /api/admin/auth/callback?code&state
+  B->>A: callback
+  A->>A: check state + PKCE verifier
+  A->>G: exchange code (client secret), GET /user
+  A->>P: numeric GitHub user id in admin_users?
+  alt allowlisted
+    A->>R: admin session (random id, 12 h absolute)
+    A-->>B: Set-Cookie __Host-admin (HttpOnly, Secure, SameSite=Lax), 303 → /admin
+  else not allowlisted
+    A-->>B: 403, nothing stored
   end
 ```
 
-Two independent locks: Cloudflare must let the request through, and the app must find the
-email in its own allowlist. Every admin write is recorded in `audit_log` (actor, entity,
-action, before, after).
+- Allowlist keys on the **numeric GitHub user id**, not the username, which can change.
+- One GitHub OAuth app per environment (callback URLs differ); client id/secret in GitHub
+  Environments.
+- No GitHub token is kept after sign-in: the app needs the identity, not API access.
+- Both admin GitHub accounts must have 2FA on; GitHub can't report that to an OAuth app, so it's
+  a checklist item, not a code check.
+- Admin session is separate from guest sessions; every admin write lands in `audit_log` (actor,
+  entity, action, before, after). Mutating admin requests also require a same-origin `Origin`.
+- Cloudflare Access still guards staging and PR previews (whole site), not production `/admin`.
 
 ## 4. Data flows
 
@@ -216,7 +228,7 @@ action, before, after).
 
 | Layer        | Controls                                                                                                                                                                 | Status                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| Edge         | TLS (Universal SSL), WAF managed rules, rate limit on `/api/session`, Access, origin IP never in DNS                                                                     | ✅ TLS/Access/tunnel · 🔜 WAF + rate-limit rules, HSTS |
+| Edge         | TLS (Universal SSL), WAF managed rules, rate limit on `/api/session` and admin callback, Access on staging/previews, origin IP never in DNS                              | ✅ TLS/Access/tunnel · 🔜 WAF + rate-limit rules, HSTS |
 | Host         | Firewall inbound 22 only; SSH key-only, no root, `AllowUsers deploy`, fail2ban; unattended upgrades; bounded logs; socket proxy                                          | ✅                                                     |
 | App          | Zod on all input; env validated at boot; CSP with nonces, `frame-ancestors 'none'`; CSRF via SameSite + Origin check + JSON-only writes; no bodies/cookies/codes in logs | ✅ headers, env · 🔜 rest                              |
 | Data         | Codes as HMAC + AES-GCM; nightly `pg_dump` encrypted with age → private R2, 30-day retention, monthly restore test; staging uses fake data only                          | 🔜                                                     |
@@ -224,16 +236,18 @@ action, before, after).
 
 ## 6. Secrets
 
-| Secret                                                | Stored in                                  | Used by                  |
-| ----------------------------------------------------- | ------------------------------------------ | ------------------------ |
-| Code pepper, code encryption key                      | GitHub Environment → host `.env` (0600)    | api                      |
-| Postgres password                                     | Generated on the host at first deploy      | api, worker              |
-| Tunnel token                                          | Terraform output → host `.env` via Ansible | cloudflared              |
-| DigitalOcean, Cloudflare API tokens                   | GitHub secrets                             | Infra, Preview workflows |
-| Deploy SSH keys (one per stack)                       | GitHub Environments                        | Deploy, Preview, Infra   |
-| R2 keys (state, backups, photos; separate per bucket) | GitHub secrets / host `.env`               | Terraform, worker        |
-| Email provider, Sentry keys                           | GitHub Environment → host `.env`           | worker, api              |
-| Access audience tag, team domain                      | GitHub variables (not secret)              | api JWT check            |
+| Secret                                                  | Stored in                                          | Used by                  |
+| ------------------------------------------------------- | -------------------------------------------------- | ------------------------ |
+| Code pepper, code encryption key                        | GitHub Environment → host `.env` (0600)            | api                      |
+| Postgres password                                       | Generated on the host at first deploy              | api, worker              |
+| Tunnel token                                            | Terraform output → host `.env` via Ansible         | cloudflared              |
+| DigitalOcean, Cloudflare API tokens                     | GitHub secrets                                     | Infra, Preview workflows |
+| Deploy SSH keys (one per stack)                         | GitHub Environments                                | Deploy, Preview, Infra   |
+| R2 keys (state, backups, photos; separate per bucket)   | GitHub secrets / host `.env`                       | Terraform, worker        |
+| Email provider, Sentry keys                             | GitHub Environment → host `.env`                   | worker, api              |
+| GitHub OAuth client id/secret (one app per environment) | GitHub Environment → host `.env`                   | api admin sign-in        |
+| Admin allowlist (GitHub user ids)                       | `admin_users` table, seeded from a GitHub variable | api                      |
+| Admin session signing key                               | GitHub Environment → host `.env`                   | api                      |
 
 ## 7. Data model
 
