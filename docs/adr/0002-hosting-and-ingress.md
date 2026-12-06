@@ -32,8 +32,8 @@ hostname on its containers; Caddy picks it up without config edits. Caddy reads 
 a filtered, read-only socket proxy rather than the raw socket.
 
 **Access control: Cloudflare Access.** Staging and previews are fully gated by an email
-allowlist (one-time PIN). Production is gated until launch, then only `/admin` and
-`/api/admin`. The app will still enforce its own admin allowlist (defense in depth).
+allowlist (one-time PIN). Production is gated until launch, then public; `/admin` is protected
+in the app by GitHub sign-in and an allowlist (see ADR-0003).
 
 **Previews.** `pr-N.<domain>`, not `pr-N.staging.<domain>`: Cloudflare's free Universal SSL
 covers one subdomain level only. Each preview is its own Compose project with its own

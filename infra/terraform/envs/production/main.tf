@@ -47,7 +47,7 @@ module "stack" {
 
   public_hostnames    = var.launched ? ["@", "www"] : []
   protected_hostnames = var.launched ? [] : ["next"]
-  protected_paths     = var.launched ? ["/admin", "/api/admin"] : []
+  # Admin is protected in the app (GitHub sign-in + allowlist, ADR-0003), not by Access.
 
   access_emails = var.access_emails
   alert_emails  = var.alert_emails

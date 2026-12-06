@@ -13,10 +13,10 @@ Nothing is run from a laptop. Design rationale: [ADR-0002](../docs/adr/0002-host
  Droplet firewall: inbound SSH only. Postgres, Redis, worker never leave the host network.
 ```
 
-| Stack      | Droplet                       | Hostnames                                             | Access                                           |
-| ---------- | ----------------------------- | ----------------------------------------------------- | ------------------------------------------------ |
-| staging    | 2 vCPU / 4 GB                 | `staging.<domain>`, `pr-N.<domain>` (one per open PR) | all behind Cloudflare Access                     |
-| production | 1 vCPU / 2 GB, weekly backups | `next.<domain>` until launch, then apex + `www`       | until launch: all; after: `/admin`, `/api/admin` |
+| Stack      | Droplet                       | Hostnames                                             | Access                                                     |
+| ---------- | ----------------------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
+| staging    | 2 vCPU / 4 GB                 | `staging.<domain>`, `pr-N.<domain>` (one per open PR) | all behind Cloudflare Access                               |
+| production | 1 vCPU / 2 GB, weekly backups | `next.<domain>` until launch, then apex + `www`       | until launch: all; after: none (admin uses GitHub sign-in) |
 
 ## One-time setup (GitHub → Settings)
 
@@ -80,7 +80,7 @@ git tag v0.2.0 && git push origin v0.2.0   # or create a release in the GitHub a
 
 1. Cloudflare → the landing-page Worker → Settings → Domains: remove the apex and `www`.
 2. Set `PROD_LAUNCHED=true` and `PROD_HOSTNAME=<domain>`; run Infra `apply` for production.
-   Apex and `www` now route to production; `/admin` stays behind Access.
+   Apex and `www` now route to production. `/admin` is protected by GitHub sign-in in the app (ADR-0003).
 3. Push a release tag to redeploy with the new hostname.
 
 ## Day-2

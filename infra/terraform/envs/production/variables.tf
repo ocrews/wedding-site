@@ -10,7 +10,7 @@ variable "region" {
 }
 
 variable "launched" {
-  description = "false: serve next.<domain> behind Access. true: serve apex + www publicly, gate /admin."
+  description = "false: serve next.<domain> behind Access. true: serve apex + www publicly (admin auth is in the app)."
   type        = bool
   default     = false
 }
