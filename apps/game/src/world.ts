@@ -84,7 +84,21 @@ export const HEIGHT = MAP.length;
 
 /** What an NPC talks about; most map to a guest-info section from the site's content. */
 export type Topic =
-  'welcome' | 'schedule' | 'travel' | 'stay' | 'faq' | 'rsvp' | 'couple' | 'guest';
+  | 'welcome'
+  | 'schedule'
+  | 'travel'
+  | 'stay'
+  | 'faq'
+  | 'rsvp'
+  | 'couple'
+  | 'guest'
+  | 'scores'
+  | 'trivia'
+  | 'photo'
+  | `play:${MinigameId}`;
+
+/** Minigames played in the world (trivia is a dialog, not a scene). */
+export type MinigameId = 'dance' | 'fishing' | 'cornhole' | 'fireflies';
 
 export interface Npc {
   id: string;
@@ -94,7 +108,7 @@ export interface Npc {
   topic: Topic;
   /** Main colour for the generated sprite. */
   color: number;
-  kind: 'person' | 'sign' | 'owl';
+  kind: 'person' | 'sign' | 'owl' | 'board' | 'booth' | 'cornhole' | 'jar';
 }
 
 export const NPCS: readonly Npc[] = [
@@ -120,7 +134,84 @@ export const NPCS: readonly Npc[] = [
   },
   { id: 'inn', name: 'Innkeeper', x: 57, y: 17, topic: 'stay', color: 0xc8553d, kind: 'person' },
   { id: 'owl', name: 'Wise owl', x: 21, y: 30, topic: 'faq', color: 0x9b7653, kind: 'owl' },
+  // G4: games, scores, trivia, photo booth
+  { id: 'board', name: 'Scoreboard', x: 56, y: 10, topic: 'scores', color: 0, kind: 'board' },
+  {
+    id: 'quiz',
+    name: 'Quizmaster',
+    x: 18,
+    y: 31,
+    topic: 'trivia',
+    color: 0x7b4bb8,
+    kind: 'person',
+  },
+  { id: 'booth', name: 'Photo booth', x: 30, y: 9, topic: 'photo', color: 0, kind: 'booth' },
+  {
+    id: 'dancer',
+    name: 'Dance captain',
+    x: 19,
+    y: 13,
+    topic: 'play:dance',
+    color: 0x3fc1b0,
+    kind: 'person',
+  },
+  {
+    id: 'fisher',
+    name: 'Old angler',
+    x: 50,
+    y: 7,
+    topic: 'play:fishing',
+    color: 0,
+    kind: 'person',
+  },
+  {
+    id: 'cornhole',
+    name: 'Cornhole',
+    x: 45,
+    y: 26,
+    topic: 'play:cornhole',
+    color: 0,
+    kind: 'cornhole',
+  },
+  { id: 'jar', name: 'Firefly jar', x: 30, y: 38, topic: 'play:fireflies', color: 0, kind: 'jar' },
 ];
+
+/** Things lying around: picked up by walking onto them (not solid). */
+export type PickupKind = 'gnome' | 'mushroom' | 'lantern' | 'record' | 'apple';
+export interface Pickup {
+  id: string;
+  kind: PickupKind;
+  x: number;
+  y: number;
+}
+
+/** Ten garden gnomes hidden around the grounds (ids match @wedding/schema/game GNOME_IDS). */
+export const GNOMES: readonly Pickup[] = (
+  [
+    [1, 1],
+    [33, 1],
+    [57, 4],
+    [43, 9],
+    [35, 25],
+    [5, 28],
+    [24, 41],
+    [56, 40],
+    [28, 30],
+    [60, 33],
+  ] as const
+).map(([x, y], i) => ({ id: `gnome-${i + 1}`, kind: 'gnome', x, y }));
+
+/** Quest items appear once the quest is accepted (step 1). Keyed by quest id. */
+export const QUEST_ITEMS: Readonly<Record<'lantern' | 'record' | 'apple', Pickup>> = {
+  lantern: { id: 'lantern', kind: 'lantern', x: 42, y: 7 },
+  record: { id: 'record', kind: 'record', x: 12, y: 22 },
+  apple: { id: 'apple', kind: 'apple', x: 6, y: 6 },
+};
+
+/** The mushroom. Eat it and see. */
+export const MUSHROOM: Pickup = { id: 'mushroom', kind: 'mushroom', x: 1, y: 40 };
+
+export const PICKUPS: readonly Pickup[] = [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM];
 
 /** Where the couple stands: greeting at the tent, or under the arch in wedding mode. */
 export const COUPLE_SPOTS = {
@@ -192,7 +283,7 @@ let candidates: { x: number; y: number }[] | null = null;
 export function openSpots(): readonly { x: number; y: number }[] {
   if (candidates) return candidates;
   const reach = reachableFromSpawn();
-  const reserved = [...NPCS, ...COUPLE_SPOTS.tent, ...COUPLE_SPOTS.arch, SPAWN];
+  const reserved = [...NPCS, ...COUPLE_SPOTS.tent, ...COUPLE_SPOTS.arch, SPAWN, ...PICKUPS];
   const out: { x: number; y: number }[] = [];
   for (let y = 1; y < HEIGHT - 1; y++)
     for (let x = 1; x < WIDTH - 1; x++) {

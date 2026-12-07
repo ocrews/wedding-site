@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { character, DIRS } from '@wedding/game/art';
+import { CHAR_H, CHAR_W, character, DIRS } from '@wedding/game/art';
 import {
   ACCESSORIES,
   type AvatarLook,
@@ -54,19 +54,19 @@ export function Preview({
     c.clearRect(0, 0, cv.width, cv.height);
     dirs.forEach((d, i) => {
       const tmp = document.createElement('canvas');
-      tmp.width = 16;
-      tmp.height = 24;
+      tmp.width = CHAR_W;
+      tmp.height = CHAR_H;
       const t = tmp.getContext('2d', { willReadFrequently: true })!;
       character(t, look, d, 0, outfit);
       c.imageSmoothingEnabled = false;
-      c.drawImage(tmp, i * 18 * scale, 0, 16 * scale, 24 * scale);
+      c.drawImage(tmp, i * (CHAR_W + 2) * scale, 0, CHAR_W * scale, CHAR_H * scale);
     });
   }, [look, outfit, scale, dirs]);
   return (
     <canvas
       ref={ref}
-      width={dirs.length * 18 * scale}
-      height={24 * scale}
+      width={dirs.length * (CHAR_W + 2) * scale}
+      height={CHAR_H * scale}
       className="[image-rendering:pixelated]"
       role="img"
       aria-label="Character preview"

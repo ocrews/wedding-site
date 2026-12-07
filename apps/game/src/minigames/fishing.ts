@@ -1,0 +1,243 @@
+import * as Phaser from 'phaser';
+import { chip } from '../audio';
+import { Minigame, TEXT, VH, VW } from './base';
+
+const LENGTH_S = 60;
+const FISH = [
+  { name: 'Sunfish', min: 1, max: 3, speed: 0.6, weight: 5 },
+  { name: 'Perch', min: 2, max: 5, speed: 0.9, weight: 4 },
+  { name: 'Bass', min: 4, max: 9, speed: 1.3, weight: 3 },
+  { name: 'Catfish', min: 8, max: 18, speed: 1.7, weight: 1 },
+] as const;
+
+// Reel bar (vertical, right side)
+const BAR_X = 212;
+const BAR_Y = 30;
+const BAR_H = 100;
+const ZONE_H = 28;
+
+type State = 'ready' | 'cast' | 'wait' | 'bite' | 'reel';
+
+/** Fishing: cast, wait for the bite, then keep the fish inside the green zone. 60 seconds. */
+export class FishingScene extends Minigame {
+  readonly title = 'FISHING';
+  readonly howTo =
+    'Tap / Space to cast. When you see "!", tap fast.\nThen HOLD to raise the green zone and keep the fish in it.';
+  private state: State = 'ready';
+  private start = 0;
+  private total = 0;
+  private catches: string[] = [];
+  private bobber!: Phaser.GameObjects.Arc;
+  private line!: Phaser.GameObjects.Graphics;
+  private bang!: Phaser.GameObjects.Text;
+  private hudText!: Phaser.GameObjects.Text;
+  private msg!: Phaser.GameObjects.Text;
+  private bar!: Phaser.GameObjects.Container;
+  private zone!: Phaser.GameObjects.Rectangle;
+  private fishIcon!: Phaser.GameObjects.Rectangle;
+  private meter!: Phaser.GameObjects.Rectangle;
+  private holding = false;
+  private timer: Phaser.Time.TimerEvent | null = null;
+  // reel state
+  private fish: (typeof FISH)[number] = FISH[0];
+  private fishY = 0.5;
+  private fishTarget = 0.5;
+  private zoneY = 0.5;
+  private zoneV = 0;
+  private progress = 0.3;
+
+  constructor() {
+    super('mg-fishing');
+  }
+
+  protected build() {
+    this.cameras.main.setBackgroundColor('#3f8fc9');
+    const g = this.add.graphics();
+    // shore + dock
+    g.fillStyle(0x68ad4f, 1).fillRect(0, 128, VW, 32);
+    g.fillStyle(0x559a42, 1).fillRect(0, 128, VW, 2);
+    g.fillStyle(0xd2a874, 1).fillRect(28, 112, 28, 48);
+    g.fillStyle(0xb48957, 1);
+    for (let y = 114; y < VH; y += 6) g.fillRect(28, y, 28, 1);
+    // ripples
+    g.fillStyle(0x7cc0ea, 0.6);
+    for (let i = 0; i < 24; i++) g.fillRect((i * 53) % 200, 10 + ((i * 37) % 100), 6, 1);
+    this.heroTextures();
+    this.add.image(42, 124, 'mg-hero-up-0').setScale(1.5).setOrigin(0.5, 1);
+    this.line = this.add.graphics();
+    this.bobber = this.add
+      .circle(42, 100, 3, 0xc8553d)
+      .setStrokeStyle(1, 0xffffff)
+      .setVisible(false);
+    this.bang = this.add
+      .text(0, 0, '!', { ...TEXT, fontSize: '14px', color: '#ffe08a' })
+      .setOrigin(0.5, 1)
+      .setResolution(4)
+      .setVisible(false);
+    this.hudText = this.hud(4, 4);
+    this.msg = this.add
+      .text(VW / 2, 148, '', TEXT)
+      .setOrigin(0.5)
+      .setResolution(4)
+      .setDepth(800);
+
+    const frame = this.add
+      .rectangle(0, 0, 12, BAR_H, 0x1d1a24, 0.8)
+      .setOrigin(0.5, 0)
+      .setStrokeStyle(1, 0xe8b84a);
+    this.zone = this.add.rectangle(0, 0, 10, ZONE_H, 0x7dff8a, 0.55).setOrigin(0.5, 0.5);
+    this.fishIcon = this.add.rectangle(0, 0, 8, 5, 0xe8b84a).setStrokeStyle(1, 0x1d1a24);
+    const meterBg = this.add.rectangle(10, BAR_H, 3, BAR_H, 0x1d1a24).setOrigin(0, 1);
+    this.meter = this.add.rectangle(10, BAR_H, 3, BAR_H, 0x7dff8a).setOrigin(0, 1);
+    this.bar = this.add
+      .container(BAR_X, BAR_Y, [frame, this.zone, this.fishIcon, meterBg, this.meter])
+      .setVisible(false);
+
+    const press = () => this.press();
+    this.input.on('pointerdown', () => {
+      this.holding = true;
+      press();
+    });
+    this.input.on('pointerup', () => (this.holding = false));
+    const kb = this.input.keyboard!;
+    kb.on('keydown-SPACE', () => {
+      this.holding = true;
+      press();
+    });
+    kb.on('keyup-SPACE', () => (this.holding = false));
+  }
+
+  protected begin() {
+    this.start = this.time.now;
+    this.setState('ready');
+  }
+
+  private left() {
+    return Math.max(0, LENGTH_S - (this.time.now - this.start) / 1000);
+  }
+
+  private setState(s: State, message?: string) {
+    this.state = s;
+    this.timer?.remove();
+    this.timer = null;
+    this.bang.setVisible(false);
+    this.bar.setVisible(s === 'reel');
+    if (s === 'ready') {
+      this.bobber.setVisible(false);
+      this.line.clear();
+      this.msg.setText(message ? `${message} Tap to cast.` : 'Tap to cast');
+    }
+  }
+
+  private press() {
+    if (this.phase !== 'play') return;
+    if (this.state === 'ready') {
+      this.state = 'cast';
+      chip.sfx('throw');
+      const tx = Phaser.Math.Between(70, 180);
+      const ty = Phaser.Math.Between(24, 90);
+      this.bobber.setPosition(42, 100).setVisible(true);
+      this.msg.setText('');
+      this.tweens.add({
+        targets: this.bobber,
+        x: tx,
+        y: ty,
+        duration: 500,
+        ease: 'Quad.out',
+        onComplete: () => {
+          chip.sfx('splash');
+          this.state = 'wait';
+          this.msg.setText('Wait for it…');
+          this.timer = this.time.delayedCall(Phaser.Math.Between(1200, 3500), () => this.bite());
+        },
+      });
+    } else if (this.state === 'wait') {
+      chip.sfx('miss');
+      this.setState('ready', 'Too early!');
+    } else if (this.state === 'bite') {
+      this.hook();
+    }
+  }
+
+  private bite() {
+    this.state = 'bite';
+    chip.sfx('blip');
+    this.bang.setPosition(this.bobber.x, this.bobber.y - 4).setVisible(true);
+    this.tweens.add({
+      targets: this.bobber,
+      y: this.bobber.y + 2,
+      duration: 80,
+      yoyo: true,
+      repeat: 3,
+    });
+    this.msg.setText('Tap!');
+    this.timer = this.time.delayedCall(800, () => {
+      chip.sfx('miss');
+      this.setState('ready', 'Too slow, it got away.');
+    });
+  }
+
+  private hook() {
+    const weights = FISH.reduce((a, f) => a + f.weight, 0);
+    let r = Math.random() * weights;
+    this.fish = FISH.find((f) => (r -= f.weight) < 0) ?? FISH[0];
+    this.fishY = 0.5;
+    this.fishTarget = Math.random();
+    this.zoneY = 0.5;
+    this.zoneV = 0;
+    this.progress = 0.3;
+    this.setState('reel');
+    this.msg.setText('Hold to raise the zone!');
+  }
+
+  override update(_t: number, dtMs: number) {
+    if (this.phase !== 'play') return;
+    const dt = Math.min(dtMs, 50) / 1000;
+    const left = this.left();
+    this.hudText.setText(`${Math.ceil(left)}s   ${this.total} lb`);
+    this.line.clear();
+    if (this.bobber.visible) {
+      this.line.lineStyle(1, 0xfbf7ee, 0.7);
+      this.line.lineBetween(46, 96, this.bobber.x, this.bobber.y);
+    }
+    if (left <= 0 && this.state !== 'reel') {
+      this.finish(
+        this.total,
+        this.catches.length ? `Caught: ${this.catches.join(', ')}` : 'No bites this time!',
+      );
+      return;
+    }
+    if (this.state !== 'reel') return;
+
+    // fish darts between random targets; faster fish move more
+    if (Math.abs(this.fishY - this.fishTarget) < 0.03 || Math.random() < dt * this.fish.speed)
+      this.fishTarget = Math.random();
+    this.fishY +=
+      Math.sign(this.fishTarget - this.fishY) *
+      Math.min(Math.abs(this.fishTarget - this.fishY), dt * 0.6 * this.fish.speed);
+    // zone: hold to rise (0 = top), let go to sink
+    this.zoneV += (this.holding ? -2.2 : 1.8) * dt;
+    this.zoneV = Phaser.Math.Clamp(this.zoneV, -1.2, 1.2);
+    this.zoneY = Phaser.Math.Clamp(this.zoneY + this.zoneV * dt, 0, 1);
+    if (this.zoneY === 0 || this.zoneY === 1) this.zoneV = 0;
+
+    const half = ZONE_H / 2 / BAR_H;
+    const zy = half + this.zoneY * (1 - 2 * half);
+    const inZone = Math.abs(this.fishY - zy) <= half;
+    this.progress += (inZone ? 0.4 : -0.28) * dt;
+    this.zone.setY(zy * BAR_H).setFillStyle(inZone ? 0x7dff8a : 0x45c9b6, 0.55);
+    this.fishIcon.setY(this.fishY * BAR_H);
+    this.meter.setDisplaySize(3, Phaser.Math.Clamp(this.progress, 0, 1) * BAR_H);
+
+    if (this.progress >= 1) {
+      const lb = Phaser.Math.Between(this.fish.min, this.fish.max);
+      this.total += lb;
+      this.catches.push(`${this.fish.name} ${lb}lb`);
+      chip.sfx('pickup');
+      this.setState('ready', `Caught a ${this.fish.name}! (${lb} lb)`);
+    } else if (this.progress <= 0) {
+      chip.sfx('fail');
+      this.setState('ready', `The ${this.fish.name.toLowerCase()} got away.`);
+    }
+  }
+}

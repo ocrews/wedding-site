@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 /** Minigames with a leaderboard. `max` is the highest plausible score (anything above is rejected). */
 export const GAMES = {
-  dance: { name: 'Dance-off', max: 5000, unit: 'pts' },
+  dance: { name: 'Dance-off', max: 8000, unit: 'pts' },
   fishing: { name: 'Fishing', max: 400, unit: 'lb' },
   cornhole: { name: 'Cornhole', max: 24, unit: 'pts' },
   fireflies: { name: 'Fireflies', max: 120, unit: 'caught' },
