@@ -13,7 +13,7 @@
   "dependencies": {
     "@wedding/schema": "workspace:*",
     "fastify": "^5.12.5",
-    "ioredis": "^5.11.1",
+    "ioredis": "^6.1.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {

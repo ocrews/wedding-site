@@ -13,6 +13,6 @@
   "dependencies": {
     "@wedding/schema": "workspace:*",
     "bullmq": "^6.3.12",
-    "ioredis": "^5.11.1"
+    "ioredis": "^6.1.1"
   }
 }
