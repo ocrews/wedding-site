@@ -1,8 +1,13 @@
 import { fileURLToPath } from 'node:url';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Redis } from 'ioredis';
 import pg from 'pg';
 import { apiEnvSchema, parseEnv } from '@wedding/schema';
+import { adminUsers, auditLog } from '@wedding/schema/db';
+import { githubOAuth } from './admin/github.js';
+import type { AdminAuthConfig, AdminSession } from './admin/routes.js';
+import { redisStore } from './admin/store.js';
 import { buildApp } from './app.js';
 import { runMigrations } from './db/migrate.js';
 import { seedFakeData } from './db/seed.js';
@@ -11,6 +16,50 @@ const env = parseEnv(apiEnvSchema, process.env);
 
 const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 5 });
 const redis = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+const db = drizzle({ client: pool });
+
+function adminAuth(): AdminAuthConfig {
+  switch (env.ADMIN_AUTH) {
+    case 'github':
+      // parseEnv guarantees these are set when ADMIN_AUTH=github.
+      return {
+        mode: 'github',
+        github: githubOAuth(env.ADMIN_GITHUB_CLIENT_ID!, env.ADMIN_GITHUB_CLIENT_SECRET!),
+        allowedGithubIds: env.ADMIN_GITHUB_IDS,
+        publicOrigin: env.PUBLIC_ORIGIN,
+      };
+    case 'fake':
+      return { mode: 'fake', publicOrigin: env.PUBLIC_ORIGIN };
+    default:
+      return { mode: 'off' };
+  }
+}
+
+async function recordLogin(s: AdminSession, requestId: string) {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(adminUsers)
+      .values({
+        githubUserId: s.githubUserId,
+        githubLogin: s.login,
+        displayName: s.name,
+        lastLoginAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: adminUsers.githubUserId,
+        set: { githubLogin: s.login, displayName: s.name, lastLoginAt: sql`now()` },
+      })
+      .returning({ id: adminUsers.id });
+    await tx.insert(auditLog).values({
+      actorType: 'admin',
+      actorId: row?.id ?? null,
+      entity: 'admin_session',
+      action: 'login',
+      after: { githubUserId: s.githubUserId, fake: s.fake },
+      requestId,
+    });
+  });
+}
 
 const app = buildApp(
   {
@@ -24,6 +73,7 @@ const app = buildApp(
         await redis.ping();
       },
     },
+    admin: { auth: adminAuth(), store: redisStore(redis), recordLogin, rateLimitRedis: redis },
   },
   { logger: { level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] } },
 );
@@ -33,9 +83,10 @@ if (env.MIGRATE_ON_BOOT) {
   const dir = env.MIGRATIONS_DIR ?? fileURLToPath(new URL('../migrations', import.meta.url));
   await runMigrations(pool, dir);
   app.log.info({ stack: env.STACK }, 'migrations applied');
-  const seeded = await seedFakeData(drizzle({ client: pool }), env.STACK);
+  const seeded = await seedFakeData(db, env.STACK);
   app.log.info(seeded, 'seed');
 }
+app.log.info({ adminAuth: env.ADMIN_AUTH, admins: env.ADMIN_GITHUB_IDS.length }, 'admin auth');
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');

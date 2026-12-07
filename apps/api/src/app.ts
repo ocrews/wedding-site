@@ -1,5 +1,7 @@
+import cookie from '@fastify/cookie';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { HealthResponse, ReadyResponse } from '@wedding/schema';
+import { type AdminDeps, adminRoutes } from './admin/routes.js';
 
 /** A dependency the API needs before it can serve traffic. Must resolve or throw. */
 export type ReadinessCheck = () => Promise<void>;
@@ -7,6 +9,7 @@ export type ReadinessCheck = () => Promise<void>;
 export interface AppDeps {
   version: string;
   checks: Record<string, ReadinessCheck>;
+  admin?: AdminDeps;
 }
 
 const CHECK_TIMEOUT_MS = 2000;
@@ -18,15 +21,31 @@ function withTimeout(p: Promise<void>, ms: number): Promise<void> {
   ]);
 }
 
+/**
+ * Request log shape: method + path only. Query strings carry OAuth codes and, later, household
+ * codes, so they are never logged; neither are headers, cookies or bodies.
+ */
+export const reqSerializer = (req: { method: string; url: string; id: string }) => ({
+  id: req.id,
+  method: req.method,
+  path: req.url.split('?')[0],
+});
+
 export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
+  const base = opts.logger ?? {};
   const app = Fastify({
     ...opts,
-    // Never log request bodies or auth headers; guest data and codes pass through here later.
     logger:
-      opts.logger === undefined
-        ? { redact: ['req.headers.authorization', 'req.headers.cookie'] }
-        : opts.logger,
+      typeof base === 'object'
+        ? { ...base, serializers: { ...base.serializers, req: reqSerializer } }
+        : base,
   });
+
+  void app.register(cookie);
+  if (deps.admin) {
+    const admin = deps.admin;
+    void app.after(() => adminRoutes(app, admin));
+  }
 
   // Liveness: process is up. No dependency checks, so orchestrators don't restart on a DB blip.
   app.get('/healthz', async (): Promise<HealthResponse> => ({

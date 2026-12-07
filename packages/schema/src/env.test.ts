@@ -32,4 +32,54 @@ describe('apiEnvSchema', () => {
       expect(String(e)).not.toContain(secret);
     }
   });
+
+  describe('admin auth', () => {
+    const gh = {
+      ...valid,
+      STACK: 'staging',
+      ADMIN_AUTH: 'github',
+      PUBLIC_ORIGIN: 'https://staging.example.test',
+      ADMIN_GITHUB_CLIENT_ID: 'Iv23abcdefgh',
+      ADMIN_GITHUB_CLIENT_SECRET: 'x'.repeat(40),
+      ADMIN_GITHUB_IDS: '1,22',
+    };
+
+    it('defaults to off', () => {
+      expect(parseEnv(apiEnvSchema, valid).ADMIN_AUTH).toBe('off');
+    });
+
+    it('parses the GitHub allowlist into numbers', () => {
+      expect(parseEnv(apiEnvSchema, gh).ADMIN_GITHUB_IDS).toEqual([1, 22]);
+    });
+
+    it.each(['staging', 'production'])('refuses fake login on %s', (STACK) => {
+      expect(() => parseEnv(apiEnvSchema, { ...valid, STACK, ADMIN_AUTH: 'fake' })).toThrow(
+        /ADMIN_AUTH/,
+      );
+    });
+
+    it('allows fake login on previews', () => {
+      expect(
+        parseEnv(apiEnvSchema, { ...valid, STACK: 'pr-17', ADMIN_AUTH: 'fake' }).ADMIN_AUTH,
+      ).toBe('fake');
+    });
+
+    it('requires client id, secret and allowlist for github', () => {
+      expect(() =>
+        parseEnv(apiEnvSchema, { ...gh, ADMIN_GITHUB_CLIENT_SECRET: undefined }),
+      ).toThrow(/CLIENT_SECRET/);
+      expect(() => parseEnv(apiEnvSchema, { ...gh, ADMIN_GITHUB_IDS: undefined })).toThrow(
+        /ADMIN_GITHUB_IDS/,
+      );
+      expect(() => parseEnv(apiEnvSchema, { ...gh, ADMIN_GITHUB_IDS: 'ocrews' })).toThrow(
+        /ADMIN_GITHUB_IDS/,
+      );
+    });
+
+    it('requires https outside local', () => {
+      expect(() =>
+        parseEnv(apiEnvSchema, { ...gh, PUBLIC_ORIGIN: 'http://staging.example.test' }),
+      ).toThrow(/PUBLIC_ORIGIN/);
+    });
+  });
 });

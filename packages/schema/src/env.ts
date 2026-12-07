@@ -8,24 +8,72 @@ export const baseEnvSchema = z.object({
   LOG_LEVEL: logLevel.default('info'),
 });
 
-export const apiEnvSchema = baseEnvSchema.extend({
-  HOST: z.string().default('0.0.0.0'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
-  /** local | staging | production | pr-N. Fake seed data is only ever loaded outside production. */
-  STACK: z
-    .string()
-    .regex(/^(local|test|staging|production|pr-\d{1,5})$/)
-    .default('local'),
-  /** Apply pending migrations before listening (single api instance; guarded by an advisory lock). */
-  MIGRATE_ON_BOOT: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((v) => v === 'true'),
-  /** Where the SQL migrations live. Defaults to ../migrations next to the bundled dist/. */
-  MIGRATIONS_DIR: z.string().optional(),
-});
+export const apiEnvSchema = baseEnvSchema
+  .extend({
+    HOST: z.string().default('0.0.0.0'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    /** local | staging | production | pr-N. Fake seed data is only ever loaded outside production. */
+    STACK: z
+      .string()
+      .regex(/^(local|test|staging|production|pr-\d{1,5})$/)
+      .default('local'),
+    /** Apply pending migrations before listening (single api instance; guarded by an advisory lock). */
+    MIGRATE_ON_BOOT: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    /** Where the SQL migrations live. Defaults to ../migrations next to the bundled dist/. */
+    MIGRATIONS_DIR: z.string().optional(),
+    /** Public origin browsers use (https://staging.example.com). Used for OAuth redirects + CSRF checks. */
+    PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
+    /**
+     * Admin sign-in: `github` (real), `fake` (one-click test admin; previews and local only), `off`.
+     * See ADR-0003.
+     */
+    ADMIN_AUTH: z.enum(['github', 'fake', 'off']).default('off'),
+    ADMIN_GITHUB_CLIENT_ID: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{8,64}$/)
+      .optional(),
+    ADMIN_GITHUB_CLIENT_SECRET: z.string().min(20).optional(),
+    /** Comma-separated numeric GitHub user ids allowed into /admin. */
+    ADMIN_GITHUB_IDS: z
+      .string()
+      .regex(/^\d+(,\d+)*$/, 'comma-separated numeric GitHub user ids')
+      .optional()
+      .transform((v) => (v ? v.split(',').map(Number) : [])),
+  })
+  .superRefine((env, ctx) => {
+    if (env.ADMIN_AUTH === 'fake' && !/^(local|test|pr-\d+)$/.test(env.STACK)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ADMIN_AUTH'],
+        message: 'fake admin login is only allowed on local, test and pr-N stacks',
+      });
+    }
+    if (env.ADMIN_AUTH === 'github') {
+      for (const key of ['ADMIN_GITHUB_CLIENT_ID', 'ADMIN_GITHUB_CLIENT_SECRET'] as const) {
+        if (!env[key])
+          ctx.addIssue({ code: 'custom', path: [key], message: 'required when ADMIN_AUTH=github' });
+      }
+      if (env.ADMIN_GITHUB_IDS.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ADMIN_GITHUB_IDS'],
+          message: 'required when ADMIN_AUTH=github',
+        });
+      }
+      if (!env.PUBLIC_ORIGIN.startsWith('https://') && !/^(local|test)$/.test(env.STACK)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUBLIC_ORIGIN'],
+          message: 'must be https outside local/test',
+        });
+      }
+    }
+  });
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export const workerEnvSchema = baseEnvSchema.extend({
