@@ -35,6 +35,8 @@ export class FirefliesScene extends Minigame {
   private stepT = 0;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private hudText!: Phaser.GameObjects.Text;
+  /** Where a held finger/mouse wants to go (null when nothing is held). */
+  private target: { x: number; y: number } | null = null;
 
   constructor() {
     super(sceneKey('fireflies'));
@@ -55,6 +57,15 @@ export class FirefliesScene extends Minigame {
       .setOrigin(0.5, 1)
       .setDepth(50);
     this.hudText = this.hud(4, 4);
+    const aim = (p: Phaser.Input.Pointer) => {
+      if (this.phase === 'play' && p.isDown) this.target = { x: p.worldX, y: p.worldY };
+    };
+    this.input.on('pointerdown', aim);
+    this.input.on('pointermove', aim);
+    const release = () => (this.target = null);
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
+    this.input.on('gameout', release);
     this.keys = this.input.keyboard!.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D') as Record<
       string,
       Phaser.Input.Keyboard.Key
@@ -103,10 +114,10 @@ export class FirefliesScene extends Minigame {
     const k = this.keys;
     let dx = (k.RIGHT!.isDown || k.D!.isDown ? 1 : 0) - (k.LEFT!.isDown || k.A!.isDown ? 1 : 0);
     let dy = (k.DOWN!.isDown || k.S!.isDown ? 1 : 0) - (k.UP!.isDown || k.W!.isDown ? 1 : 0);
-    const p = this.input.activePointer;
-    if (p.isDown && !dx && !dy) {
-      const tx = p.worldX - this.hp.x;
-      const ty = p.worldY - (this.hp.y - 10);
+    const t = this.target;
+    if (t && !dx && !dy) {
+      const tx = t.x - this.hp.x;
+      const ty = t.y - (this.hp.y - 10);
       if (Math.hypot(tx, ty) > 4) {
         dx = tx;
         dy = ty;

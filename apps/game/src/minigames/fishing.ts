@@ -101,7 +101,10 @@ export class FishingScene extends Minigame {
       this.holding = true;
       press();
     });
-    this.input.on('pointerup', () => (this.holding = false));
+    const letGo = () => (this.holding = false);
+    this.input.on('pointerup', letGo);
+    this.input.on('pointerupoutside', letGo);
+    this.input.on('gameout', letGo);
     const kb = this.input.keyboard!;
     kb.on('keydown-SPACE', () => {
       this.holding = true;

@@ -1,0 +1,379 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AvatarLook } from '@wedding/schema/avatar';
+import {
+  GAMES,
+  type GameProgress,
+  GNOME_IDS,
+  QUEST_IDS,
+  type QuestId,
+  QUESTS,
+  type SceneGameId,
+} from '@wedding/schema/game';
+import type { ContentSection, Household } from '../_guest/types';
+import { type Page, pagesFor } from './dialog';
+import { advance, DialogBox, type DialogState } from './dialog-box';
+import { useGameProgress, useMovementLock, useSound, useToasts } from './hooks';
+import { Backpack } from './overlays/backpack';
+import { Toasts } from './overlays/modal';
+import { PhotoBooth } from './overlays/photo-booth';
+import { Leaderboard, MinigameResult, type ScoreResult } from './overlays/scoreboard';
+import { Trivia } from './overlays/trivia';
+import { RsvpChat } from './rsvp-chat';
+import { LINES, PITCH, QUEST_ACCEPT, QUEST_LINES, TOASTS } from './script';
+import { TopBar } from './top-bar';
+import { TouchControls } from './touch';
+import {
+  type Controls,
+  type Couple,
+  EMPTY_PROGRESS,
+  type GameMod,
+  type Handle,
+  type NpcLite,
+  type Other,
+  type Overlay,
+  type Pickup,
+} from './types';
+
+/** Which quest (if any) an NPC gives, from the shared quest list. */
+const questOf = (npcId: string): QuestId | undefined =>
+  QUEST_IDS.find((q) => QUESTS[q].giver === npcId);
+
+/**
+ * The Phaser game (loaded on demand) plus the page around it: speech box, overlays (scoreboard,
+ * trivia, photo booth, backpack, results), top bar and touch controls. This file decides *what
+ * happens* when you talk to someone or pick something up; the words are in script.ts.
+ */
+export function GameView({
+  greeting,
+  sections,
+  look,
+  outfit,
+  couple,
+  others,
+  weddingMode,
+  household,
+  playerId,
+  playerName,
+  progress: initialProgress,
+  onProgress,
+  onExit,
+}: {
+  greeting: string;
+  sections: ContentSection[];
+  look: AvatarLook;
+  outfit: { wedding: 'suit' | 'dress' } | undefined;
+  couple: Couple[];
+  others: Other[];
+  weddingMode: boolean;
+  household: Household | null;
+  /** Guest id for saving progress; null for the couple (practice, nothing saved). */
+  playerId: string | null;
+  playerName: string;
+  progress: GameProgress | null;
+  onProgress: (p: GameProgress) => void;
+  onExit: (() => void) | undefined;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const controls = useRef<Controls>({ dx: 0, dy: 0, action: false, locked: false });
+  const handle = useRef<Handle | null>(null);
+  const mod = useRef<GameMod | null>(null);
+  const pos = useRef({ x: 0, y: 0 });
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [hint, setHint] = useState<NpcLite | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [playing, setPlaying] = useState<SceneGameId | null>(null);
+  const [hh, setHh] = useState(household);
+  const hhRef = useRef(household);
+  const [rsvpOpen, setRsvpOpen] = useState(false);
+
+  const { toasts, toast } = useToasts();
+  const { sound, toggleSound } = useSound(mod);
+  const { progress, progressRef, apply, event, setQuest } = useGameProgress({
+    initial: initialProgress ?? EMPTY_PROGRESS,
+    playerId,
+    handle,
+    mod,
+    toast,
+    onProgress,
+  });
+  const world = useRef({ look, outfit, couple, others, weddingMode, progress });
+  const ctx = useRef({ greeting, sections });
+
+  const busy = !!(dialog || overlay || rsvpOpen || playing);
+  const setLocked = useCallback((locked: boolean) => {
+    controls.current.locked = locked;
+  }, []);
+  useMovementLock(setLocked, busy);
+
+  // ------------------------------------------------------------------ minigames
+  const startMinigame = useCallback(async (id: SceneGameId) => {
+    const h = handle.current;
+    if (!h) return;
+    setDialog(null);
+    setOverlay(null);
+    setPlaying(id);
+    controls.current.locked = true;
+    const score = await h.play(id);
+    setPlaying(null);
+    if (score != null) setOverlay({ kind: 'result', game: id, score, result: null });
+  }, []);
+
+  // Save a finished minigame's score (guests), then show the result.
+  useEffect(() => {
+    if (overlay?.kind !== 'result' || overlay.result || !playerId) return;
+    let alive = true;
+    const { game, score } = overlay;
+    const done = (result: ScoreResult) =>
+      alive && setOverlay((o) => (o?.kind === 'result' ? { ...o, result } : o));
+    fetch(`/api/guest/play/${playerId}/score`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ game, score }),
+    })
+      .then((r) => r.json())
+      .then((body: ScoreResult & { message?: string; error?: string }) => {
+        if (body.error) {
+          toast(body.message ?? TOASTS.scoreFailed);
+          return done({ best: 0, newBest: false, unlocked: null });
+        }
+        done(body);
+        if (body.progress) apply(body.progress);
+        if (body.unlocked) mod.current?.chip.sfx('unlock');
+      })
+      .catch(() => alive && toast(TOASTS.scoreFailed));
+    return () => {
+      alive = false;
+    };
+  }, [overlay, playerId, apply, toast]);
+
+  // ------------------------------------------------------------------ talking
+  const openDialog = useCallback(
+    (npc: NpcLite) => {
+      controls.current.locked = true;
+      mod.current?.chip.sfx('blip');
+      const p = progressRef.current;
+      const say = (pages: Page[]) => setDialog({ npc, pages, i: 0 });
+
+      if (npc.topic === 'scores') return setOverlay({ kind: 'board' });
+      if (npc.topic === 'photo') return setOverlay({ kind: 'photo' });
+      if (npc.topic === 'trivia')
+        return say([
+          {
+            lines: [LINES.triviaIntro, LINES.triviaBest(p.best.trivia)],
+            actions: [
+              { label: LINES.triviaStart, run: () => setOverlay({ kind: 'trivia' }) },
+              {
+                label: LINES.scoreboard,
+                run: () => setOverlay({ kind: 'board', start: 'trivia' }),
+              },
+            ],
+          },
+        ]);
+      if (npc.topic.startsWith('play:')) {
+        const game = npc.topic.slice(5) as SceneGameId;
+        return say([
+          {
+            title: GAMES[game].name,
+            lines: [PITCH[game], LINES.best(game, p.best[game])],
+            actions: [
+              { label: LINES.play, run: () => void startMinigame(game) },
+              { label: LINES.scoreboard, run: () => setOverlay({ kind: 'board', start: game }) },
+            ],
+          },
+        ]);
+      }
+
+      // Quest givers: the quest comes first, then their usual chat.
+      const quest = questOf(npc.id);
+      const questPages: Page[] = [];
+      if (quest) {
+        const step = p.quests[quest] ?? 0;
+        const [offer, looking, thanks] = QUEST_LINES[quest];
+        if (step === 0)
+          questPages.push({
+            title: QUESTS[quest].name,
+            lines: [offer],
+            actions: [{ label: QUEST_ACCEPT, run: () => void setQuest(quest, 1), keepOpen: true }],
+          });
+        else if (step === 1) questPages.push({ lines: [looking] });
+        else if (step === 2) {
+          questPages.push({ title: QUESTS[quest].name, lines: [thanks] });
+          void setQuest(quest, 3).then(() => mod.current?.chip.sfx('success'));
+        }
+      }
+
+      // The DJ runs the RSVP as a conversation (guests only; the couple doesn't RSVP).
+      if (npc.topic === 'rsvp' && hhRef.current) {
+        if (!questPages.length) return setRsvpOpen(true);
+        return say([
+          ...questPages,
+          {
+            lines: [LINES.djBridge],
+            actions: [{ label: LINES.djRsvp, run: () => setRsvpOpen(true) }],
+          },
+        ]);
+      }
+      say([...questPages, ...pagesFor(npc.topic, ctx.current.sections, ctx.current.greeting, npc)]);
+    },
+    [progressRef, setQuest, startMinigame],
+  );
+
+  // ------------------------------------------------------------------ pickups
+  const onPickup = useCallback(
+    (pk: Pickup) => {
+      const p = progressRef.current;
+      if (pk.kind === 'gnome') {
+        if (p.gnomes.includes(pk.id)) return;
+        toast(TOASTS.gnome(p.gnomes.length + 1, GNOME_IDS.length));
+        void event({ event: 'gnome', id: pk.id }, (q) => ({ ...q, gnomes: [...q.gnomes, pk.id] }));
+      } else if (pk.kind === 'mushroom') {
+        handle.current?.trip();
+        toast(TOASTS.mushroom);
+        void event({ event: 'mushroom' }, (q) => q);
+      } else {
+        const quest = pk.kind as QuestId;
+        if ((p.quests[quest] ?? 0) !== 1) return;
+        toast(TOASTS.questItem(quest));
+        void setQuest(quest, 2);
+      }
+    },
+    [event, progressRef, setQuest, toast],
+  );
+
+  // ------------------------------------------------------------------ game engine
+  // The engine calls back through refs, so it never needs restarting when handlers change.
+  const onPickupRef = useRef(onPickup);
+  const openDialogRef = useRef(openDialog);
+  useEffect(() => {
+    onPickupRef.current = onPickup;
+    openDialogRef.current = openDialog;
+  }, [onPickup, openDialog]);
+
+  useEffect(() => {
+    let cancelled = false;
+    import('@wedding/game')
+      .then((m) => {
+        if (cancelled || !host.current) return;
+        mod.current = m;
+        handle.current = m.startGame(host.current, {
+          controls: controls.current,
+          onTalk: (n) => openDialogRef.current(n),
+          onHint: (n) => setHint(n),
+          onMove: (p) => (pos.current = p),
+          onPickup: (pk) => onPickupRef.current(pk),
+          ...world.current,
+        });
+        setLoading(false);
+      })
+      .catch(() => setFailed(true));
+    return () => {
+      cancelled = true;
+      handle.current?.destroy();
+      handle.current = null;
+      mod.current?.chip.setEnabled(false);
+    };
+  }, []);
+
+  const setDir = useCallback((dx: number, dy: number) => {
+    controls.current.dx = dx;
+    controls.current.dy = dy;
+  }, []);
+  const closeOverlay = useCallback(() => setOverlay(null), []);
+  const coupleNames = couple.map((c) => c.name).join(' & ');
+
+  return (
+    <div className="fixed inset-0 touch-none overflow-hidden bg-bg">
+      <div ref={host} className="absolute inset-0" aria-label="Game" />
+
+      {!playing && (
+        <TopBar
+          onExit={onExit}
+          report={household ? () => ({ game: { ...pos.current } }) : null}
+          sound={sound}
+          onToggleSound={toggleSound}
+          onEmote={(k) => handle.current?.emote(k)}
+          onBackpack={() => setOverlay({ kind: 'backpack' })}
+        />
+      )}
+
+      {hint && !busy && (
+        <span className="pointer-events-none absolute inset-x-0 bottom-36 mx-auto w-fit rounded-full bg-surface/90 px-3 py-1 text-xs text-accent [@media(pointer:fine)]:bottom-6">
+          Talk to {hint.name}
+        </span>
+      )}
+
+      <Toasts toasts={toasts} />
+
+      {(loading || failed) && (
+        <div className="absolute inset-0 flex items-center justify-center text-muted">
+          {failed
+            ? 'The game couldn’t load. The rest of the site works without it.'
+            : 'Lighting the lanterns…'}
+        </div>
+      )}
+
+      {!playing && (
+        <TouchControls
+          setDir={setDir}
+          onA={() => {
+            if (dialog) setDialog(advance(dialog));
+            else controls.current.action = true;
+          }}
+        />
+      )}
+
+      {rsvpOpen && hh && (
+        <RsvpChat
+          initial={hh}
+          onSaved={(next) => {
+            hhRef.current = next;
+            setHh(next);
+          }}
+          onClose={() => setRsvpOpen(false)}
+        />
+      )}
+
+      {overlay?.kind === 'board' && (
+        <Leaderboard onClose={closeOverlay} {...(overlay.start ? { start: overlay.start } : {})} />
+      )}
+      {overlay?.kind === 'backpack' && (
+        <Backpack progress={playerId ? progress : null} onClose={closeOverlay} />
+      )}
+      {overlay?.kind === 'photo' && (
+        <PhotoBooth
+          look={look}
+          outfit={outfit}
+          caption={coupleNames ? `${playerName} · ${coupleNames}` : playerName}
+          onClose={closeOverlay}
+        />
+      )}
+      {overlay?.kind === 'trivia' && (
+        <Trivia
+          guestId={playerId}
+          onClose={closeOverlay}
+          onResult={(r) => {
+            if (r.progress) apply(r.progress);
+            if (r.unlocked) mod.current?.chip.sfx('unlock');
+          }}
+        />
+      )}
+      {overlay?.kind === 'result' && (
+        <MinigameResult
+          game={overlay.game}
+          score={overlay.score}
+          result={overlay.result}
+          practice={!playerId}
+          onAgain={() => void startMinigame(overlay.game)}
+          onBoard={() => setOverlay({ kind: 'board', start: overlay.game })}
+          onClose={closeOverlay}
+        />
+      )}
+
+      {dialog && <DialogBox dialog={dialog} setDialog={setDialog} />}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import type { ContentSection } from '../_guest/types';
+import { NPC_LINES as L } from './script';
 
 /** What each NPC says, built from the site's content (same data as the info sections). */
 export interface Page {
@@ -24,20 +25,12 @@ export function pagesFor(
 
   switch (topic) {
     case 'welcome':
-      return [
-        {
-          lines: [
-            `Welcome to the party grounds, ${greeting}!`,
-            'Follow the lanterns west to the tent.',
-          ],
-        },
-        { lines: ['Walk: arrow keys / WASD, or the pad.', 'Talk: Space / E, or the A button.'] },
-      ];
+      return L.welcome(greeting).map((lines) => ({ lines }));
     case 'schedule': {
       const ev = items('schedule', 'event');
-      if (!ev.length) return [{ lines: ['The schedule is still being written. Check back soon!'] }];
+      if (!ev.length) return [{ lines: [L.scheduleEmpty] }];
       return [
-        { lines: ['Here’s how the day goes…'] },
+        { lines: [L.scheduleIntro] },
         ...chunk(ev, 3).map((g) => ({
           lines: g.map((e) => `${s(e.body.time)} · ${s(e.body.title)}`),
         })),
@@ -54,59 +47,51 @@ export function pagesFor(
         pages.push({
           title: `${s(a.body.name)} (${s(a.body.code)})`,
           lines: [
-            typeof a.body.driveMinutes === 'number'
-              ? `About ${a.body.driveMinutes} minutes by car.`
-              : '',
+            typeof a.body.driveMinutes === 'number' ? L.drive(a.body.driveMinutes) : '',
             s(a.body.notes),
           ].filter(Boolean),
         });
       for (const g of items('travel', 'getting-around'))
         pages.push({ title: s(g.body.title), lines: [s(g.body.body)] });
-      return pages.length ? pages : [{ lines: ['Travel tips are on their way!'] }];
+      return pages.length ? pages : [{ lines: [L.travelEmpty] }];
     }
     case 'stay': {
       const hotels = items('stay', 'hotel');
-      if (!hotels.length) return [{ lines: ['Hotel list coming soon!'] }];
+      if (!hotels.length) return [{ lines: [L.stayEmpty] }];
       const near = hotels.filter((h) => h.body.area === 'venue');
       const air = hotels.filter((h) => h.body.area === 'airport');
       return [
-        { lines: ['Need a bed for the night? Here’s where folks are staying.'] },
-        ...(near.length
-          ? [{ title: 'Near the venue', lines: near.map((h) => s(h.body.name)) }]
-          : []),
-        ...(air.length
-          ? [{ title: 'Near the airport', lines: air.map((h) => s(h.body.name)) }]
-          : []),
+        { lines: [L.stayIntro] },
+        ...(near.length ? [{ title: L.nearVenue, lines: near.map((h) => s(h.body.name)) }] : []),
+        ...(air.length ? [{ title: L.nearAirport, lines: air.map((h) => s(h.body.name)) }] : []),
         {
-          lines: ['Links and room block details are in the Stay section.'],
-          link: { href: '/#stay', label: 'Open Stay' },
+          lines: [L.stayMore],
+          link: { href: '/#stay', label: L.openStay },
         },
       ];
     }
     case 'faq': {
       const qs = items('faq', 'faq');
-      if (!qs.length) return [{ lines: ['Hoo! Ask me again later.'] }];
+      if (!qs.length) return [{ lines: [L.faqEmpty] }];
       return [
-        { lines: ['Hoo! Wise owl here. Ask me anything…'] },
+        { lines: [L.faqIntro] },
         ...qs.map((q) => ({ title: s(q.body.question), lines: [s(q.body.answer)] })),
       ];
     }
     case 'couple': {
       const msg = npc?.message?.trim();
-      return [{ lines: [msg || `So glad you're here, ${greeting}!`] }];
+      return [{ lines: [msg || L.coupleDefault(greeting)] }];
     }
     case 'guest': {
       const msg = npc?.message?.trim();
-      return [
-        { title: npc?.name, lines: [msg || `${npc?.name ?? 'They'} is having a great time!`] },
-      ];
+      return [{ title: npc?.name, lines: [msg || L.guestDefault(npc?.name ?? 'They')] }];
     }
     case 'rsvp':
       return [
-        { lines: ['Yo! The RSVP booth is still being wired up.'] },
+        { lines: [L.rsvpFallback[0]] },
         {
-          lines: ['For now, RSVP on the main page. Then come back and dance!'],
-          link: { href: '/#rsvp', label: 'Go to RSVP' },
+          lines: [L.rsvpFallback[1]],
+          link: { href: '/#rsvp', label: L.goRsvp },
         },
       ];
     default:
