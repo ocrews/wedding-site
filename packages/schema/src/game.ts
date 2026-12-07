@@ -39,8 +39,11 @@ export const QUEST_IDS = Object.keys(QUESTS) as QuestId[];
 /** 0 = not started, 1 = accepted, 2 = item found, 3 = done. */
 export type QuestStep = 0 | 1 | 2 | 3;
 
-export const GNOME_COUNT = 10;
-export const GNOME_IDS = Array.from({ length: GNOME_COUNT }, (_, i) => `gnome-${i + 1}`);
+/** Ten gnomes hide on the map; one more hides on the website (found once per household). */
+export const MAP_GNOME_IDS = Array.from({ length: 10 }, (_, i) => `gnome-${i + 1}`);
+export const SITE_GNOME_ID = 'gnome-site';
+export const GNOME_IDS = [...MAP_GNOME_IDS, SITE_GNOME_ID];
+export const GNOME_COUNT = GNOME_IDS.length;
 
 /** Accessories anyone can pick from the start. */
 export const BASE_ACCESSORIES = ['none', 'glowsticks', 'flowercrown', 'hat', 'bowtie'] as const;
@@ -58,7 +61,11 @@ export const UNLOCKS = {
   lantern: { name: 'Lantern', how: 'Help the Innkeeper', from: 'quest:lantern' },
   headphones: { name: 'Headphones', how: 'Help the DJ', from: 'quest:record' },
   cowboyhat: { name: 'Cowboy hat', how: 'Help the stable hand', from: 'quest:apple' },
-  gnomehat: { name: 'Gnome hat', how: 'Find all 10 gnomes', from: 'gnomes' },
+  gnomehat: {
+    name: 'Gnome hat',
+    how: 'Find all 11 gnomes (one hides on the website)',
+    from: 'gnomes',
+  },
   mushroomcap: { name: 'Mushroom cap', how: '???', from: 'mushroom' },
 } as const;
 export type UnlockId = keyof typeof UNLOCKS;
@@ -82,7 +89,7 @@ export const scoreBody = z.object({
 });
 
 export const progressBody = z.discriminatedUnion('event', [
-  z.object({ event: z.literal('gnome'), id: z.enum(GNOME_IDS as [string, ...string[]]) }),
+  z.object({ event: z.literal('gnome'), id: z.enum(MAP_GNOME_IDS as [string, ...string[]]) }),
   z.object({
     event: z.literal('quest'),
     quest: z.enum(QUEST_IDS as [QuestId, ...QuestId[]]),

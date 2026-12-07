@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GNOME_IDS, QUEST_IDS, QUESTS, SCENE_GAME_IDS } from '@wedding/schema/game';
+import { MAP_GNOME_IDS, QUEST_IDS, QUESTS, SCENE_GAME_IDS } from '@wedding/schema/game';
 import {
   COUPLE_SPOTS,
   GNOMES,
@@ -129,7 +129,7 @@ describe('world map', () => {
       expect(at.has(`${p.x},${p.y}`), `${p.id} overlaps`).toBe(false);
       at.add(`${p.x},${p.y}`);
     }
-    expect(GNOMES.map((g) => g.id)).toEqual(GNOME_IDS);
+    expect(GNOMES.map((g) => g.id)).toEqual(MAP_GNOME_IDS);
     expect(Object.keys(QUEST_ITEMS).sort()).toEqual([...QUEST_IDS].sort());
   });
 

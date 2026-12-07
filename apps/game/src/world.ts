@@ -181,7 +181,7 @@ export interface Pickup {
   y: number;
 }
 
-/** Ten garden gnomes hidden around the grounds (ids match @wedding/schema/game GNOME_IDS). */
+/** Ten garden gnomes hidden around the grounds (ids match @wedding/schema/game MAP_GNOME_IDS). */
 export const GNOMES: readonly Pickup[] = (
   [
     [1, 1],

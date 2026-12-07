@@ -13,6 +13,7 @@ import {
   GAME_IDS,
   GAMES,
   GNOME_IDS,
+  SITE_GNOME_ID,
   type GameId,
   type GameProgress,
   type QuestId,
@@ -228,6 +229,35 @@ export function playRoutes(scope: FastifyInstance, db: NodePgDatabase, authed: A
         return grant(tx, guestId, 'mushroom');
       });
       return { unlocked, progress: (await readProgress(db, [guestId])).get(guestId) };
+    }),
+  );
+
+  // The website's hidden gnome: credited to everyone in the household (the site doesn't know
+  // which person is browsing). Returns whether it was new and who earned the gnome hat by it.
+  scope.post(
+    '/guest/play/site-gnome',
+    wrap(async (s) => {
+      const members = await db
+        .select({ id: guests.id, firstName: guests.firstName })
+        .from(guests)
+        .where(eq(guests.householdId, s.householdId));
+      let found = false;
+      const unlocked: string[] = [];
+      await db.transaction(async (tx) => {
+        for (const m of members) {
+          const p = await lockProgress(tx, m.id);
+          if (p.gnomes.includes(SITE_GNOME_ID)) continue;
+          found = true;
+          const gnomes = [...p.gnomes, SITE_GNOME_ID];
+          await tx
+            .update(gameProgress)
+            .set({ gnomes, updatedAt: new Date() })
+            .where(eq(gameProgress.guestId, m.id));
+          if (gnomes.length >= GNOME_IDS.length && (await grant(tx, m.id, 'gnomes')))
+            unlocked.push(m.firstName);
+        }
+      });
+      return { found, unlocked };
     }),
   );
 

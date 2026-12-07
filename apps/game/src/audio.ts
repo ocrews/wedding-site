@@ -3,7 +3,18 @@
  * Web Audio (no audio files). Off until the player turns sound on; the page remembers the choice.
  */
 
-type Sfx = 'blip' | 'pickup' | 'success' | 'fail' | 'splash' | 'hit' | 'miss' | 'throw' | 'unlock';
+type Sfx =
+  | 'blip'
+  | 'pickup'
+  | 'success'
+  | 'fail'
+  | 'splash'
+  | 'hit'
+  | 'miss'
+  | 'throw'
+  | 'unlock'
+  | 'party'
+  | 'pop';
 
 const NOTE = (n: number) => 440 * 2 ** ((n - 69) / 12); // MIDI → Hz
 
@@ -190,8 +201,10 @@ class Chip {
     return this.ctx ? this.ctx.currentTime : performance.now() / 1000;
   }
 
-  sfx(kind: Sfx) {
-    if (!this.on) return;
+  /** Play a sound effect. `force` plays it even with music off (the website's easter eggs). */
+  sfx(kind: Sfx, force = false) {
+    if (!this.on && !force) return;
+    void this.ctx?.resume();
     this.ensure();
     const ctx = this.ctx;
     if (!ctx) return;
@@ -216,6 +229,15 @@ class Chip {
       case 'success':
         [67, 72, 76, 79].forEach((n, i) => this.tone(NOTE(n), t + i * 0.09, 0.16, 'square', 0.45));
         return;
+      case 'party':
+        [60, 64, 67, 72, 67, 72, 76, 79, 84].forEach((n, i) =>
+          this.tone(NOTE(n), t + i * 0.07, 0.12, 'square', 0.5),
+        );
+        this.noise(t + 0.63, 0.25, 0.4);
+        return;
+      case 'pop':
+        this.noise(t, 0.12, 0.35);
+        return this.tone(NOTE(84 + Math.floor(Math.random() * 12)), t, 0.25, 'triangle', 0.6, 400);
       case 'unlock':
         [72, 79, 84, 88, 91].forEach((n, i) =>
           this.tone(NOTE(n), t + i * 0.08, 0.2, 'triangle', 0.8),

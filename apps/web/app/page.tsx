@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { CodeEntry } from './_guest/code-entry';
+import { EasterEggs, SiteGnome } from './_eggs/easter-eggs';
 import { ReportProblem } from './_guest/report-problem';
 import { RsvpForm } from './_guest/rsvp-form';
 import { Section } from './_guest/sections';
@@ -46,12 +47,15 @@ export default async function Home() {
       >
         <span className="h-2.5 w-2.5 rounded-full bg-accent" />
       </div>
-      <h1 className="font-display text-4xl tracking-tight">{title}</h1>
+      <h1 id="site-title" className="select-none font-display text-4xl tracking-tight">
+        {title}
+      </h1>
       {h ? (
         <>
           <div className="fixed right-3 top-3 z-20">
             <ReportProblem />
           </div>
+          <EasterEggs titleId="site-title" />
           <p className="text-lg text-muted">
             Welcome, <span className="text-text">{h.greeting}</span>
           </p>
@@ -80,6 +84,7 @@ export default async function Home() {
           {sections.map((sec) => (
             <Section key={sec.key} section={sec} today={today} />
           ))}
+          <SiteGnome />
         </>
       ) : (
         <div className="flex w-full flex-1 flex-col items-center justify-center pb-24">

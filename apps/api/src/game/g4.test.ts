@@ -4,7 +4,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK } from '@wedding/schema/avatar';
 import { gameScores, guests, households } from '@wedding/schema/db';
-import { GNOME_IDS } from '@wedding/schema/game';
+import { MAP_GNOME_IDS } from '@wedding/schema/game';
 import { SESSION_COOKIE } from '../admin/routes.js';
 import { memoryStore } from '../admin/store.js';
 import { buildApp } from '../app.js';
@@ -185,15 +185,20 @@ describe.skipIf(!TEST_DATABASE_URL)(
       expect((await wear('gnomehat')).statusCode).toBe(403);
       expect((await wear('bowtie')).statusCode).toBe(200);
 
-      for (const id of GNOME_IDS.slice(0, -1))
+      for (const id of MAP_GNOME_IDS)
         expect((await prog({ event: 'gnome', id })).json().unlocked).toBeNull();
       expect(
-        (await prog({ event: 'gnome', id: GNOME_IDS[0] })).json().progress.gnomes,
-      ).toHaveLength(GNOME_IDS.length - 1);
-      expect((await prog({ event: 'gnome', id: GNOME_IDS.at(-1) })).json().unlocked).toBe(
-        'gnomehat',
-      );
+        (await prog({ event: 'gnome', id: MAP_GNOME_IDS[0] })).json().progress.gnomes,
+      ).toHaveLength(MAP_GNOME_IDS.length);
       expect((await prog({ event: 'gnome', id: 'gnome-99' })).statusCode).toBe(400);
+      // The game can't claim the website's gnome; only the site endpoint can.
+      expect((await prog({ event: 'gnome', id: 'gnome-site' })).statusCode).toBe(400);
+      const site = await post('/guest/play/site-gnome', a.cookies, {});
+      expect(site.json()).toMatchObject({ found: true, unlocked: ['Sam (Fake)'] });
+      expect((await post('/guest/play/site-gnome', a.cookies, {})).json()).toMatchObject({
+        found: false,
+        unlocked: [],
+      });
       expect((await wear('gnomehat')).statusCode).toBe(200);
 
       expect((await prog({ event: 'quest', quest: 'lantern', step: 2 })).statusCode).toBe(409);
@@ -270,6 +275,26 @@ describe.skipIf(!TEST_DATABASE_URL)(
       const reset = await adm('POST', '/admin/game/scores/reset', { game: 'trivia' });
       expect(reset.json().boards.trivia).toEqual([]);
       expect((await adm('DELETE', `/admin/game/trivia/${q1.id}`)).json().questions).toHaveLength(1);
+    });
+
+    it('site gnome: counts for everyone in the household, signed-in only', async () => {
+      const a = await household(['Sam (Fake)', 'Kit (Fake)']);
+      expect(
+        (
+          await app.inject({
+            method: 'POST',
+            url: '/guest/play/site-gnome',
+            headers: w,
+            payload: {},
+          })
+        ).statusCode,
+      ).toBe(401);
+      expect((await post('/guest/play/site-gnome', a.cookies, {})).json()).toMatchObject({
+        found: true,
+        unlocked: [],
+      });
+      const g = (await game(a.cookies)).json();
+      for (const guest of g.guests) expect(guest.progress.gnomes).toEqual(['gnome-site']);
     });
   },
 );

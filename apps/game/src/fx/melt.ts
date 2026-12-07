@@ -1,5 +1,7 @@
 import * as Phaser from 'phaser';
 
+export { TRIP_MS, tripAmount } from './trip';
+
 /**
  * The mushroom trip (G4): a full-screen shader on the world camera. The scene melts and drips
  * downward, wobbles and swirls, splits into rainbow fringes, cycles its hues and gets a drifting
@@ -86,15 +88,4 @@ export class MeltPipeline extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline
     this.set1f('uAmount', this.amount);
     this.bindAndDraw(target);
   }
-}
-
-/** Trip length and envelope: ramp in, peak, wear off. Returns 0..1 for t in ms. */
-export const TRIP_MS = 60_000;
-export function tripAmount(t: number, reduced: boolean): number {
-  if (t <= 0 || t >= TRIP_MS) return 0;
-  const rampIn = Math.min(1, t / 6000);
-  const rampOut = Math.min(1, (TRIP_MS - t) / 12_000);
-  const e = Math.min(rampIn, rampOut);
-  const eased = e * e * (3 - 2 * e); // smoothstep
-  return eased * (reduced ? 0.35 : 1);
 }
