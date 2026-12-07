@@ -49,6 +49,10 @@ export function RsvpChat({
   const [key, setKey] = useState(() => crypto.randomUUID());
 
   const coming = invited.filter((g) => g.attending).length + extras.length;
+  // Same rule as the API, so a typo is caught here instead of failing at "Send it!".
+  const badEmail = invited.find(
+    (g) => g.attending && g.email?.trim() && !EMAIL_RE.test(g.email.trim()),
+  );
   const next = (s: Step) => {
     setError(null);
     setStep(s);
@@ -90,7 +94,10 @@ export function RsvpChat({
           })),
         }),
       });
-      const body = (await res.json().catch(() => ({}))) as Household & { message?: string };
+      const body = (await res.json().catch(() => ({}))) as Household & {
+        message?: string;
+        issues?: { path: string; message: string }[];
+      };
       if (res.ok) {
         setH(body);
         onSaved(body);
@@ -109,7 +116,11 @@ export function RsvpChat({
           next({ kind: 'intro' });
         }
       }
-      setError(body.message ?? 'That didn’t save. Try again?');
+      setError(
+        body.message ??
+          explain(body.issues?.[0], invited, extras) ??
+          'That didn’t save. Try again?',
+      );
     } catch {
       setError('Can’t reach the booth right now. Try again in a minute.');
     } finally {
@@ -307,6 +318,12 @@ export function RsvpChat({
           <button
             className={`${solid} self-start`}
             onClick={() => {
+              if (badEmail) {
+                setError(
+                  `${badEmail.firstName}’s email doesn’t look right. Try name@example.com, or leave it blank.`,
+                );
+                return;
+              }
               setKey(crypto.randomUUID());
               next({ kind: 'songs' });
             }}
@@ -493,4 +510,23 @@ export function RsvpChat({
       {error && <p className="mt-2 text-sm text-rave">{error}</p>}
     </div>
   );
+}
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Turns the API's first validation issue (e.g. `invited.0.email`) into a sentence naming the guest. */
+function explain(
+  issue: { path: string; message: string } | undefined,
+  invited: { firstName: string }[],
+  extras: { firstName: string }[],
+): string | null {
+  if (!issue) return null;
+  const [list, idx, field] = issue.path.split('.');
+  const who = (list === 'invited' ? invited : list === 'extras' ? extras : [])[Number(idx)]
+    ?.firstName;
+  if (field === 'email')
+    return `${who ?? 'One'}’s email doesn’t look right. Fix it or leave it blank.`;
+  if (list === 'songs')
+    return 'One of the song requests is missing something. Check it and try again.';
+  return who ? `Something about ${who}’s answer didn’t save (${issue.message}).` : null;
 }
