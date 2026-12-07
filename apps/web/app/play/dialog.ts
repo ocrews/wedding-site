@@ -93,6 +93,12 @@ export function pagesFor(
       const msg = npc?.message?.trim();
       return [{ lines: [msg || `So glad you're here, ${greeting}!`] }];
     }
+    case 'guest': {
+      const msg = npc?.message?.trim();
+      return [
+        { title: npc?.name, lines: [msg || `${npc?.name ?? 'They'} is having a great time!`] },
+      ];
+    }
     case 'rsvp':
       return [
         { lines: ['Yo! The RSVP booth is still being wired up.'] },

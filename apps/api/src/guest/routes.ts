@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import rateLimit from '@fastify/rate-limit';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
@@ -13,6 +13,7 @@ import {
   idempotencyKeys,
   rsvps,
   songRequests,
+  tickets,
 } from '@wedding/schema/db';
 import { readContent } from '../admin/content.js';
 import { lookSchema } from '@wedding/schema/avatar';
@@ -41,6 +42,8 @@ export const LOGIN_LIMIT = 10;
 const MAX_SESSION_S = 400 * 24 * 3600;
 const MIN_SESSION_S = 24 * 3600;
 export const MAX_SONGS = 6;
+/** Characters from other households placed around the grounds. */
+const MAX_OTHERS = 300;
 
 type Db = NodePgDatabase | Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
 
@@ -310,17 +313,44 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
             firstName: guests.firstName,
             kind: guests.kind,
             look: avatars.look,
+            message: avatars.message,
+            messageStatus: avatars.messageStatus,
           })
           .from(guests)
           .leftJoin(avatars, eq(avatars.guestId, guests.id))
           .where(eq(guests.householdId, s.householdId))
           .orderBy(asc(guests.sortOrder), asc(guests.createdAt));
         const couple = (await readCouple(db)).map(({ version: _v, ...c }) => c);
+        // Everyone else who made a character. First name + look only; a message only once the
+        // couple approved it. Never other households' ids, labels or anything else.
+        const others = await db
+          .select({
+            id: avatars.id,
+            firstName: guests.firstName,
+            look: avatars.look,
+            message: avatars.message,
+            messageStatus: avatars.messageStatus,
+          })
+          .from(avatars)
+          .innerJoin(guests, eq(guests.id, avatars.guestId))
+          .where(ne(guests.householdId, s.householdId))
+          .orderBy(asc(avatars.createdAt))
+          .limit(MAX_OTHERS);
         return {
           guests: people.map((p) => ({
             ...p,
             look: p.look && lookSchema.safeParse(p.look).success ? p.look : null,
+            message: p.message ?? null,
+            messageStatus: p.messageStatus ?? null,
           })),
+          others: others
+            .filter((o) => lookSchema.safeParse(o.look).success)
+            .map((o) => ({
+              id: o.id,
+              firstName: o.firstName,
+              look: o.look,
+              message: o.messageStatus === 'approved' ? o.message : null,
+            })),
           couple,
           weddingMode: await readWeddingMode(db),
         };
@@ -351,6 +381,84 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
             },
           });
         return reply.code(200).send({ ok: true });
+      }),
+    );
+
+    // A guest's congrats message: saved as pending until the couple approves it in admin.
+    scope.put(
+      '/guest/avatars/:guestId/message',
+      authed(async (s, req) => {
+        const id = z.object({ guestId: z.uuid() }).safeParse(req.params);
+        const body = z.object({ message: z.string().trim().max(280) }).safeParse(req.body);
+        if (!id.success || !body.success) throw new HttpError(400, { error: 'invalid_request' });
+        const [a] = await db
+          .select({ id: avatars.id })
+          .from(avatars)
+          .innerJoin(guests, eq(guests.id, avatars.guestId))
+          .where(and(eq(avatars.guestId, id.data.guestId), eq(guests.householdId, s.householdId)));
+        if (!a)
+          throw new HttpError(409, {
+            error: 'make_character_first',
+            message: 'Make your character first.',
+          });
+        const message = body.data.message || null;
+        await db
+          .update(avatars)
+          .set({
+            message,
+            messageStatus: message ? 'pending' : null,
+            updatedAt: new Date(),
+            version: sql`${avatars.version} + 1`,
+          })
+          .where(eq(avatars.id, a.id));
+        return { message, messageStatus: message ? 'pending' : null };
+      }),
+    );
+
+    // "Report a problem". Device info is trimmed to a few known fields; 10 per household per day.
+    scope.post(
+      '/guest/tickets',
+      authed(async (s, req, reply) => {
+        const body = z
+          .object({
+            category: z.enum(['site', 'rsvp', 'game', 'login', 'other']),
+            description: z.string().trim().min(5).max(2000),
+            context: z
+              .object({
+                page: z.string().max(200).optional(),
+                userAgent: z.string().max(300).optional(),
+                viewport: z.string().max(20).optional(),
+                touch: z.boolean().optional(),
+                game: z.object({ x: z.number().int(), y: z.number().int() }).optional(),
+              })
+              .strip()
+              .optional(),
+          })
+          .safeParse(req.body);
+        if (!body.success)
+          throw new HttpError(400, {
+            error: 'invalid_request',
+            message: 'Please describe the problem.',
+          });
+        const [{ n } = { n: 0 }] = await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(tickets)
+          .where(
+            and(
+              eq(tickets.householdId, s.householdId),
+              sql`${tickets.createdAt} > now() - interval '1 day'`,
+            ),
+          );
+        if (n >= 10)
+          throw new HttpError(429, {
+            error: 'too_many',
+            message: 'Thanks! We have your reports; we’ll be in touch.',
+          });
+        const [row] = await db
+          .insert(tickets)
+          .values({ householdId: s.householdId, ...body.data, context: body.data.context ?? null })
+          .returning({ id: tickets.id });
+        return reply.code(201).send({ id: row!.id });
       }),
     );
 

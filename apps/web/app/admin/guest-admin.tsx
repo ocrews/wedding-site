@@ -13,6 +13,7 @@ interface Guest {
   attending: boolean | null;
 }
 interface Household {
+  isTest?: boolean;
   id: string;
   number: number;
   label: string;
@@ -155,6 +156,7 @@ export function GuestAdmin() {
             Give {t.withoutCode} household(s) a code
           </button>
         )}
+        <TestHousehold run={run} />
       </section>
 
       <Importer onDone={load} />
@@ -339,6 +341,9 @@ function HouseholdCard({
           <span className="ml-2 text-sm text-muted">up to {invited + h.maxExtraGuests}</span>
         </div>
         <div className="flex gap-1 text-xs">
+          {h.isTest && (
+            <span className="rounded bg-rave/20 px-1 font-semibold text-rave">TEST</span>
+          )}
           {!h.hasCode && <span className="text-rave">no code</span>}
           {h.codeStatus === 'revoked' && <span className="text-rave">revoked</span>}
           {h.slipPrintedAt && <span className="text-muted">printed</span>}
@@ -507,5 +512,37 @@ function HouseholdCard({
         )}
       </details>
     </li>
+  );
+}
+
+/**
+ * Creates (or reuses) the admin's test household and shows its code, so you can sign in as a
+ * guest in another tab. It isn't counted in totals and is never printed on slips.
+ */
+function TestHousehold({ run }: { run: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const [code, setCode] = useState<string | null>(null);
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <button
+        className={btn}
+        onClick={() =>
+          run(async () =>
+            setCode(
+              (await api<{ code: string }>('/test-household', { method: 'POST', body: {} })).code,
+            ),
+          )
+        }
+      >
+        Test as a guest
+      </button>
+      {code && (
+        <span className="text-sm">
+          Code: <span className="font-mono text-accent">{code}</span>{' '}
+          <span className="text-muted">
+            · open the home page in another tab and enter it (not counted, never printed)
+          </span>
+        </span>
+      )}
+    </span>
   );
 }

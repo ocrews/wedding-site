@@ -83,7 +83,8 @@ export const WIDTH = MAP[0]!.length;
 export const HEIGHT = MAP.length;
 
 /** What an NPC talks about; most map to a guest-info section from the site's content. */
-export type Topic = 'welcome' | 'schedule' | 'travel' | 'stay' | 'faq' | 'rsvp' | 'couple';
+export type Topic =
+  'welcome' | 'schedule' | 'travel' | 'stay' | 'faq' | 'rsvp' | 'couple' | 'guest';
 
 export interface Npc {
   id: string;
@@ -146,4 +147,96 @@ export function isSolid(x: number, y: number, occupied?: ReadonlySet<string>): b
   if (NPCS.some((n) => n.x === x && n.y === y)) return true;
   if (occupied?.has(`${x},${y}`)) return true;
   return TILES[c]?.solid ?? true;
+}
+
+/** Small string hash (FNV-1a) for stable, per-character placement. */
+function hash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+const OPEN_GROUND = new Set([',', '.', '*', 't']);
+
+/** Tiles reachable on foot from the spawn point. */
+function reachableFromSpawn(): Set<string> {
+  const seen = new Set<string>([`${SPAWN.x},${SPAWN.y}`]);
+  const q = [SPAWN];
+  while (q.length) {
+    const { x, y } = q.shift()!;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const k = `${x + dx},${y + dy}`;
+      if (!seen.has(k) && !isSolid(x + dx, y + dy)) {
+        seen.add(k);
+        q.push({ x: x + dx, y: y + dy });
+      }
+    }
+  }
+  return seen;
+}
+
+let candidates: { x: number; y: number }[] | null = null;
+
+/**
+ * Open spots where guests' saved characters can stand: open ground (not paths, the dance floor
+ * or gravel), reachable, with all four neighbours walkable, away from NPCs, the couple and spawn.
+ */
+export function openSpots(): readonly { x: number; y: number }[] {
+  if (candidates) return candidates;
+  const reach = reachableFromSpawn();
+  const reserved = [...NPCS, ...COUPLE_SPOTS.tent, ...COUPLE_SPOTS.arch, SPAWN];
+  const out: { x: number; y: number }[] = [];
+  for (let y = 1; y < HEIGHT - 1; y++)
+    for (let x = 1; x < WIDTH - 1; x++) {
+      if (!OPEN_GROUND.has(tileAt(x, y)!) || !reach.has(`${x},${y}`)) continue;
+      if (
+        [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ].some(([dx, dy]) => isSolid(x + dx!, y + dy!))
+      )
+        continue;
+      if (reserved.some((r) => Math.abs(r.x - x) + Math.abs(r.y - y) < 3)) continue;
+      out.push({ x, y });
+    }
+  candidates = out;
+  return out;
+}
+
+/**
+ * Stable spots for other guests' characters: the same guest always stands in the same place, and
+ * no two characters touch (so they never wall off a path). Extra characters beyond the space left
+ * are skipped.
+ */
+export function scatter(ids: readonly string[]): Map<string, { x: number; y: number }> {
+  const spots = openSpots();
+  const taken = new Set<string>();
+  const out = new Map<string, { x: number; y: number }>();
+  const near = (x: number, y: number) => {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) if (taken.has(`${x + dx},${y + dy}`)) return true;
+    return false;
+  };
+  for (const id of [...ids].sort()) {
+    const start = hash(id) % spots.length;
+    for (let i = 0; i < spots.length; i++) {
+      const s = spots[(start + i * 7919) % spots.length]!;
+      if (!near(s.x, s.y)) {
+        taken.add(`${s.x},${s.y}`);
+        out.set(id, s);
+        break;
+      }
+    }
+  }
+  return out;
 }

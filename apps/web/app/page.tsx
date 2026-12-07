@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { CodeEntry } from './_guest/code-entry';
+import { ReportProblem } from './_guest/report-problem';
 import { RsvpForm } from './_guest/rsvp-form';
 import { Section } from './_guest/sections';
 import { Tabs } from './_guest/tabs';
@@ -48,6 +49,9 @@ export default async function Home() {
       <h1 className="font-display text-4xl tracking-tight">{title}</h1>
       {h ? (
         <>
+          <div className="fixed right-3 top-3 z-20">
+            <ReportProblem />
+          </div>
           <p className="text-lg text-muted">
             Welcome, <span className="text-text">{h.greeting}</span>
           </p>

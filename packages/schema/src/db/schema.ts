@@ -68,6 +68,8 @@ export const households = pgTable(
     slipPrintedAt: ts('slip_printed_at'),
     mailedAt: ts('mailed_at'),
     notes: text('notes'),
+    /** Admin's test household: excluded from totals and printed slips. */
+    isTest: boolean('is_test').notNull().default(false),
     version: version(),
     createdAt: created(),
     updatedAt: updated(),
@@ -254,6 +256,8 @@ export const avatars = pgTable(
     look: jsonb('look').notNull(),
     /** Couple: welcome message. Guests (G3): congrats message, shown after admin approval. */
     message: text('message'),
+    /** Guests' messages: pending → approved (shown to others) or hidden. Couple: always shown. */
+    messageStatus: text('message_status'),
     version: version(),
     createdAt: created(),
     updatedAt: updated(),
@@ -264,6 +268,10 @@ export const avatars = pgTable(
     check('avatars_owner', sql`(${t.guestId} is null) <> (${t.coupleSlot} is null)`),
     check('avatars_couple_slot_range', sql`${t.coupleSlot} is null or ${t.coupleSlot} in (1, 2)`),
     check('avatars_message_length', sql`${t.message} is null or length(${t.message}) <= 280`),
+    check(
+      'avatars_message_status',
+      sql`${t.messageStatus} is null or ${t.messageStatus} in ('pending', 'approved', 'hidden')`,
+    ),
   ],
 );
 
@@ -273,3 +281,30 @@ export const gameSettings = pgTable('game_settings', {
   value: jsonb('value').notNull(),
   updatedAt: updated(),
 });
+
+// ---------------------------------------------------------------- support
+
+/** "Report a problem" tickets from signed-in guests. Context is device info only (no PII). */
+export const tickets = pgTable(
+  'tickets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    category: text('category').notNull(),
+    description: text('description').notNull(),
+    context: jsonb('context'),
+    status: text('status').notNull().default('open'),
+    adminNote: text('admin_note'),
+    createdAt: created(),
+    resolvedAt: ts('resolved_at'),
+  },
+  (t) => [
+    index('tickets_status_idx').on(t.status, t.createdAt),
+    check('tickets_category', sql`${t.category} in ('site', 'rsvp', 'game', 'login', 'other')`),
+    check('tickets_status', sql`${t.status} in ('open', 'resolved')`),
+    check('tickets_description_length', sql`length(${t.description}) between 5 and 2000`),
+    check('tickets_note_length', sql`${t.adminNote} is null or length(${t.adminNote}) <= 2000`),
+  ],
+);

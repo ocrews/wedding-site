@@ -4,6 +4,7 @@ import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { HealthResponse, ReadyResponse } from '@wedding/schema';
 import { contentRoutes } from './admin/content.js';
 import { adminGameRoutes } from './admin/game.js';
+import { adminTicketRoutes } from './admin/tickets.js';
 import { type HouseholdDeps, householdRoutes } from './admin/households.js';
 import { type AdminDeps, adminRoutes } from './admin/routes.js';
 import { type GuestDeps, guestRoutes } from './guest/routes.js';
@@ -71,6 +72,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
         householdRoutes(scope, households);
         contentRoutes(scope, households.db);
         adminGameRoutes(scope, households.db);
+        adminTicketRoutes(scope, households.db);
       });
     }
   }
