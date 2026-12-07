@@ -2,7 +2,7 @@
 # Values come from the stack's .env, written by /usr/local/bin/wedding-deploy on the host:
 #   STACK, SITE_HOST, IMAGE_TAG, REGISTRY, POSTGRES_PASSWORD (generated on the host, never in CI).
 # App settings and secrets (admin sign-in, later code keys) arrive in app.env, written by CI's
-# deploy-stack.sh over SSH stdin with mode 600.
+# deploy-stack.sh over SSH stdin with mode 600; backup settings likewise arrive in backup.env.
 # Caddy (edge stack) discovers the caddy.* labels and routes SITE_HOST here.
 
 x-node: &node
@@ -127,6 +127,26 @@ services:
       caddy_1: http://www.${SITE_HOST}
       caddy_1.redir: 'https://${SITE_HOST}{uri} permanent'
     mem_limit: 320m
+
+  # Nightly encrypted dump to R2 (ADR-0010). Idles unless backup.env configures it (production).
+  backup:
+    image: ${REGISTRY}-backup:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: wedding
+      PGDATABASE: wedding
+      PGPASSWORD: ${POSTGRES_PASSWORD:?missing}
+      HOME: /tmp # read-only root; rclone needs somewhere for its (empty) config
+    env_file:
+      - path: backup.env
+        required: false
+    networks: [internal]
+    depends_on:
+      postgres: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 128m
 
 networks:
   internal: {}

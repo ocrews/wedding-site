@@ -1,0 +1,59 @@
+name: Backups
+
+# Daily: the newest production backup is fresh, decrypts, and restores into a throwaway Postgres
+# (ADR-0010). A failure emails the repo owner (GitHub's default for failed scheduled runs).
+on:
+  schedule:
+    - cron: '23 14 * * *' # 14:23 UTC, ~6h after the nightly 08:30 UTC backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backups
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: freshness + test restore
+    if: vars.BACKUPS_READY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Read-only bucket token + the age private key live only in this environment (no approval
+    # gate, so the schedule can run; the production environment keeps its approval).
+    environment: backups
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: wedding
+          POSTGRES_PASSWORD: restore-test
+          POSTGRES_DB: wedding
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U wedding" --health-interval 2s --health-timeout 3s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install age and Postgres 16 client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age postgresql-client-16 >/dev/null
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Check and restore newest backup
+        run: ./scripts/backup/check.sh
+        env:
+          BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_READ_SECRET_ACCESS_KEY }}
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+          PGHOST: localhost
+          PGUSER: wedding
+          PGPASSWORD: restore-test
+          PGDATABASE: wedding
