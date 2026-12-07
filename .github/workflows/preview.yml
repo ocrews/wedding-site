@@ -6,18 +6,26 @@ name: Preview
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
+  # Manual teardown for a preview whose "closed" run never happened (e.g. an Actions outage).
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number whose preview to tear down (removes pr-N stack + DNS)
+        required: true
+        type: number
 
 permissions:
   contents: read
 
 concurrency:
-  group: preview-${{ github.event.pull_request.number }}
-  cancel-in-progress: ${{ github.event.action != 'closed' }}
+  group: preview-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
 
 jobs:
   images:
     if: >-
       vars.STAGING_READY == 'true' &&
+      github.event_name == 'pull_request' &&
       github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
@@ -85,15 +93,18 @@ jobs:
   teardown:
     if: >-
       vars.STAGING_READY == 'true' &&
-      github.event.action == 'closed' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.actor != 'dependabot[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staging
     env:
-      PREVIEW: pr-${{ github.event.pull_request.number }}
+      PREVIEW: pr-${{ github.event.pull_request.number || inputs.pr }}
     steps:
+      - name: Check preview name
+        run: '[[ "$PREVIEW" =~ ^pr-[0-9]+$ ]] || { echo "::error::Bad preview name: $PREVIEW"; exit 1; }'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
