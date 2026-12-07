@@ -228,7 +228,7 @@ describe.skipIf(!TEST_DATABASE_URL)('content: admin editor + guest view (real Po
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('private, no-store');
     const keys = res.json().sections.map((s: { key: string }) => s.key);
-    expect(keys).toEqual(['travel']);
+    expect(keys).toEqual(['rsvp', 'travel', 'game']);
     expect(res.body).toContain(SENTINEL);
     expect(res.body).not.toContain('"version"');
   });

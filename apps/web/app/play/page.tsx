@@ -46,7 +46,7 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
     if (me && game) {
       const sections = (content?.sections ?? [])
         .filter((s) => s.status === 'published' && s.items.length > 0)
-        .map(({ key, label, items }) => ({ key, label, items }));
+        .map(({ key, label, kind, items }) => ({ key, label, kind, items }));
       const players: Player[] = game.couple
         .filter((c) => !as || c.slot === as)
         .map((c) => ({

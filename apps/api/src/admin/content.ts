@@ -5,9 +5,11 @@ import { z } from 'zod';
 import { auditLog, contentItems, contentSections } from '@wedding/schema/db';
 import {
   importSchema,
+  MODULE_KEYS,
+  MODULES,
+  moduleOf,
   parseItem,
   SECTION_KEYS,
-  SECTIONS,
   sectionAllows,
 } from '@wedding/schema/content';
 
@@ -28,7 +30,7 @@ class HttpError extends Error {
 }
 
 const idParam = z.object({ id: z.uuid() });
-const keyParam = z.object({ key: z.enum(SECTION_KEYS as [string, ...string[]]) });
+const keyParam = z.object({ key: z.enum(MODULE_KEYS as [string, ...string[]]) });
 const createBody = z.object({
   sectionKey: z.string(),
   type: z.string(),
@@ -39,7 +41,13 @@ const patchBody = z.object({
   body: z.record(z.string(), z.unknown()),
 });
 const moveBody = z.object({ direction: z.enum(['up', 'down']) });
-const sectionBody = z.object({ status: z.enum(['draft', 'published']) });
+const sectionBody = z
+  .object({
+    status: z.enum(['draft', 'published']).optional(),
+    /** Heading/tab label; empty resets to the default. */
+    label: z.string().trim().max(40).nullable().optional(),
+  })
+  .refine((b) => b.status !== undefined || b.label !== undefined, 'nothing to change');
 const importBody = z.object({ json: z.string().max(200_000), replace: z.boolean().default(false) });
 
 function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
@@ -66,10 +74,12 @@ function validItem(sectionKey: string, type: string, body: unknown) {
   return r.body;
 }
 
+/** Make sure a module has its row, starting in the registry's default state. */
 async function ensureSection(tx: Tx, key: string) {
+  const on = moduleOf(key)?.on ?? true;
   await tx
     .insert(contentSections)
-    .values({ key, status: 'published', publishedAt: new Date() })
+    .values({ key, status: on ? 'published' : 'draft', publishedAt: on ? new Date() : null })
     .onConflictDoNothing();
 }
 
@@ -98,9 +108,12 @@ const audit = (
     requestId: req.id,
   });
 
-/** All sections in scroll order with their items; `publishedOnly` for guests. */
+/**
+ * Every page module in scroll order (admin order, else the registry's), with its items.
+ * `publishedOnly` (guests): hidden modules and empty item modules are left out; RSVP always shows.
+ */
 export async function readContent(db: Db | Tx, publishedOnly: boolean) {
-  const sections = await db.select().from(contentSections);
+  const rows = await db.select().from(contentSections);
   const items = await db
     .select({
       id: contentItems.id,
@@ -112,15 +125,40 @@ export async function readContent(db: Db | Tx, publishedOnly: boolean) {
     .from(contentItems)
     .where(inArray(contentItems.sectionKey, SECTION_KEYS))
     .orderBy(asc(contentItems.sortOrder), asc(contentItems.updatedAt));
-  return SECTIONS.map((s) => {
-    const row = sections.find((x) => x.key === s.key);
+  const modules = MODULES.map((m, i) => {
+    const row = rows.find((x) => x.key === m.key);
     return {
-      key: s.key,
-      label: s.label,
-      status: row?.status ?? 'published',
-      items: items.filter((i) => i.sectionKey === s.key).map(({ sectionKey: _, ...i }) => i),
+      key: m.key,
+      label: row?.label || m.label,
+      kind: m.kind,
+      required: 'required' in m,
+      status: 'required' in m ? 'published' : (row?.status ?? (m.on ? 'published' : 'draft')),
+      order: row?.sortOrder ?? i,
+      fallback: i,
+      items: items.filter((it) => it.sectionKey === m.key).map(({ sectionKey: _, ...it }) => it),
     };
-  }).filter((s) => !publishedOnly || (s.status === 'published' && s.items.length > 0));
+  });
+  modules.sort((a, b) => a.order - b.order || a.fallback - b.fallback);
+  return modules
+    .map(({ order: _o, fallback: _f, ...m }) => m)
+    .filter(
+      (m) =>
+        !publishedOnly ||
+        m.required ||
+        (m.status === 'published' && (m.kind === 'widget' || m.items.length > 0)),
+    );
+}
+
+/** Is a widget module switched on for guests? */
+export async function moduleOn(db: Db, key: string) {
+  const m = moduleOf(key);
+  if (!m) return false;
+  if ('required' in m) return true;
+  const [row] = await db
+    .select({ status: contentSections.status })
+    .from(contentSections)
+    .where(eq(contentSections.key, key));
+  return (row?.status ?? (m.on ? 'published' : 'draft')) === 'published';
 }
 
 export function contentRoutes(app: FastifyInstance, db: Db): void {
@@ -243,25 +281,59 @@ export function contentRoutes(app: FastifyInstance, db: Db): void {
     }),
   );
 
+  /** Show/hide a module or change its label. */
   app.patch(
     '/admin/content/sections/:key',
     pre,
     handle(async (req) => {
       const { key } = parse(keyParam, req.params);
-      const { status } = parse(sectionBody, req.body);
+      const { status, label } = parse(sectionBody, req.body);
+      if (status === 'draft' && moduleOf(key) && 'required' in moduleOf(key)!)
+        throw new HttpError(422, { error: 'required', message: 'This module can’t be hidden.' });
       await db.transaction(async (tx) => {
         await ensureSection(tx, key);
         await tx
           .update(contentSections)
           .set({
-            status,
-            publishedAt: status === 'published' ? new Date() : null,
+            ...(status ? { status, publishedAt: status === 'published' ? new Date() : null } : {}),
+            ...(label !== undefined ? { label: label || null } : {}),
             updatedAt: new Date(),
           })
           .where(eq(contentSections.key, key));
-        await audit(tx, req, key, status === 'published' ? 'publish' : 'unpublish');
+        await audit(
+          tx,
+          req,
+          key,
+          status ? (status === 'published' ? 'publish' : 'unpublish') : 'relabel',
+          label !== undefined ? { label: label || null } : undefined,
+        );
       });
-      return { key, status };
+      const [m] = (await readContent(db, false)).filter((x) => x.key === key);
+      return { key, status: m!.status, label: m!.label };
+    }),
+  );
+
+  /** Move a module up or down the page (rewrites every module's position). */
+  app.post(
+    '/admin/content/sections/:key/move',
+    pre,
+    handle(async (req) => {
+      const { key } = parse(keyParam, req.params);
+      const { direction } = parse(moveBody, req.body);
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`lock table content_sections in share row exclusive mode`);
+        const keys: string[] = (await readContent(tx, false)).map((m) => m.key);
+        const i = keys.indexOf(key);
+        const j = direction === 'up' ? i - 1 : i + 1;
+        if (j < 0 || j >= keys.length) return { moved: false, order: keys };
+        [keys[i], keys[j]] = [keys[j]!, keys[i]!];
+        for (const [n, k] of keys.entries()) {
+          await ensureSection(tx, k);
+          await tx.update(contentSections).set({ sortOrder: n }).where(eq(contentSections.key, k));
+        }
+        await audit(tx, req, key, `move_${direction}`);
+        return { moved: true, order: keys };
+      });
     }),
   );
 

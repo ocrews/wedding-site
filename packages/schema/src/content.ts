@@ -19,6 +19,27 @@ const httpsUrl = z
   .max(500)
   .describe('https link');
 
+/** Pins on the illustrated map (positions are % of the drawing, never real coordinates). */
+export const SPOT_KINDS = [
+  'tent',
+  'ceremony',
+  'parking',
+  'food',
+  'bar',
+  'restroom',
+  'games',
+  'other',
+] as const;
+export const PLACE_CATEGORIES = [
+  'eat',
+  'drink',
+  'coffee',
+  'outdoors',
+  'see',
+  'shop',
+  'other',
+] as const;
+
 export const itemSchemas = {
   event: z.object({
     title: text(120),
@@ -69,21 +90,84 @@ export const itemSchemas = {
     url: httpsUrl,
     note: optionalText(200),
   }),
+  story: z.object({
+    heading: optionalText(120),
+    body: text(4000),
+  }),
+  milestone: z.object({
+    when: text(40),
+    title: text(120),
+    note: optionalText(300),
+  }),
+  member: z.object({
+    name: text(80),
+    role: text(80),
+    blurb: optionalText(300),
+  }),
+  spot: z.object({
+    label: text(60),
+    kind: z.enum(SPOT_KINDS),
+    x: z.coerce.number().int().min(0).max(100),
+    y: z.coerce.number().int().min(0).max(100),
+    note: optionalText(300),
+  }),
+  place: z.object({
+    name: text(120),
+    category: z.enum(PLACE_CATEGORIES),
+    url: httpsUrl,
+    distance: optionalText(60),
+    note: optionalText(300),
+  }),
 } as const;
 
 export type ItemType = keyof typeof itemSchemas;
 export type ItemBody<T extends ItemType> = z.infer<(typeof itemSchemas)[T]>;
 export const ITEM_TYPES = Object.keys(itemSchemas) as ItemType[];
 
-/** Scroll order on the guest page. */
-export const SECTIONS = [
-  { key: 'schedule', label: 'Schedule', types: ['event'] },
-  { key: 'travel', label: 'Travel', types: ['airport', 'getting-around', 'venue'] },
-  { key: 'stay', label: 'Stay', types: ['hotel'] },
-  { key: 'faq', label: 'FAQ', types: ['faq'] },
-  { key: 'registry', label: 'Registry', types: ['registry'] },
-] as const satisfies readonly { key: string; label: string; types: readonly ItemType[] }[];
+/**
+ * Page modules, in their default scroll order. Admin can show/hide, reorder and relabel each one
+ * (content_sections); `items` modules show only once they have items, `widget` modules render
+ * live data (RSVP, song requests, guest wall, game card). Adding a module = one entry here + its
+ * renderer in apps/web/app/_guest/modules.tsx (+ item types above if it has items).
+ */
+export const MODULES = [
+  { key: 'story', label: 'Our story', kind: 'items', types: ['story', 'milestone'], on: true },
+  { key: 'schedule', label: 'The day', kind: 'items', types: ['event'], on: true },
+  { key: 'rsvp', label: 'RSVP', kind: 'widget', types: [], on: true, required: true },
+  {
+    key: 'travel',
+    label: 'Travel',
+    kind: 'items',
+    types: ['airport', 'getting-around', 'venue'],
+    on: true,
+  },
+  { key: 'stay', label: 'Stay', kind: 'items', types: ['hotel'], on: true },
+  { key: 'party', label: 'Wedding party', kind: 'items', types: ['member'], on: true },
+  { key: 'map', label: 'Map', kind: 'items', types: ['spot'], on: true },
+  { key: 'nearby', label: 'Nearby', kind: 'items', types: ['place'], on: true },
+  { key: 'songs', label: 'Songs', kind: 'widget', types: [], on: false },
+  { key: 'wall', label: 'Guest wall', kind: 'widget', types: [], on: false },
+  { key: 'game', label: 'Play', kind: 'widget', types: [], on: true },
+  { key: 'faq', label: 'FAQ', kind: 'items', types: ['faq'], on: true },
+  { key: 'registry', label: 'Registry', kind: 'items', types: ['registry'], on: true },
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  kind: 'items' | 'widget';
+  types: readonly ItemType[];
+  /** Shown before an admin has touched it. */
+  on: boolean;
+  /** Can't be hidden (RSVP). */
+  required?: true;
+}[];
 
+export type ModuleKey = (typeof MODULES)[number]['key'];
+export const MODULE_KEYS = MODULES.map((m) => m.key) as ModuleKey[];
+export const moduleOf = (key: string) => MODULES.find((m) => m.key === key);
+
+/** Modules that hold items (the admin content editor and JSON import work on these). */
+type ItemsModule = Extract<(typeof MODULES)[number], { kind: 'items' }>;
+export const SECTIONS = MODULES.filter((m): m is ItemsModule => m.kind === 'items');
 export type SectionKey = (typeof SECTIONS)[number]['key'];
 export const SECTION_KEYS = SECTIONS.map((s) => s.key) as SectionKey[];
 
@@ -91,6 +175,30 @@ export function sectionAllows(section: string, type: string): type is ItemType {
   const s = SECTIONS.find((x) => x.key === section);
   return !!s && (s.types as readonly string[]).includes(type);
 }
+
+/** Theme presets: each is a token set in packages/ui/src/tokens.css (`[data-theme=…]`). */
+export const THEMES = [
+  { key: 'lantern', label: 'Lantern tent (green + gold)' },
+  { key: 'meadow', label: 'Storybook meadow (cream + ink)' },
+  { key: 'rave', label: 'Night rave (black + neon)' },
+] as const;
+export type ThemeKey = (typeof THEMES)[number]['key'];
+
+/** Site settings (admin → Site). Real values live in the database, never the repo. */
+export const siteSettingsSchema = z.object({
+  theme: z.enum(THEMES.map((t) => t.key) as [ThemeKey, ...ThemeKey[]]).default('lantern'),
+  /** Ceremony start with UTC offset, for the countdown (e.g. 2030-06-01T16:00:00-05:00). */
+  weddingAt: z.iso
+    .datetime({ offset: true })
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  /** Small line above the names. */
+  tagline: optionalText(120),
+  /** Line under the names (date / town). */
+  subline: optionalText(120),
+});
+export type SiteSettings = z.infer<typeof siteSettingsSchema>;
+export const DEFAULT_SITE: SiteSettings = siteSettingsSchema.parse({});
 
 /** Validate a body for a type; returns the cleaned body or the first problem. */
 export function parseItem(
@@ -200,6 +308,64 @@ export const ITEM_FIELDS: Record<ItemType, { label: string; fields: Field[] }> =
       { name: 'label', label: 'Label', kind: 'text', required: true },
       { name: 'url', label: 'Link (https)', kind: 'url', required: true },
       { name: 'note', label: 'Note', kind: 'text' },
+    ],
+  },
+  story: {
+    label: 'Story paragraph',
+    fields: [
+      { name: 'heading', label: 'Heading', kind: 'text', hint: 'e.g. How it started' },
+      { name: 'body', label: 'Text', kind: 'textarea', required: true },
+    ],
+  },
+  milestone: {
+    label: 'Milestone',
+    fields: [
+      { name: 'when', label: 'When', kind: 'text', required: true, hint: 'e.g. a year' },
+      { name: 'title', label: 'What happened', kind: 'text', required: true },
+      { name: 'note', label: 'Note', kind: 'textarea' },
+    ],
+  },
+  member: {
+    label: 'Person',
+    fields: [
+      { name: 'name', label: 'Name', kind: 'text', required: true, hint: 'First name is enough' },
+      { name: 'role', label: 'Role', kind: 'text', required: true, hint: 'e.g. Best man' },
+      { name: 'blurb', label: 'A line about them', kind: 'textarea' },
+    ],
+  },
+  spot: {
+    label: 'Map pin',
+    fields: [
+      { name: 'label', label: 'Label', kind: 'text', required: true },
+      {
+        name: 'kind',
+        label: 'Kind',
+        kind: 'select',
+        required: true,
+        options: SPOT_KINDS.map((k) => ({ value: k, label: k[0]!.toUpperCase() + k.slice(1) })),
+      },
+      { name: 'x', label: 'Across (0–100)', kind: 'number', required: true, hint: '0 = left' },
+      { name: 'y', label: 'Down (0–100)', kind: 'number', required: true, hint: '0 = top' },
+      { name: 'note', label: 'Note', kind: 'textarea' },
+    ],
+  },
+  place: {
+    label: 'Place',
+    fields: [
+      { name: 'name', label: 'Name', kind: 'text', required: true },
+      {
+        name: 'category',
+        label: 'Category',
+        kind: 'select',
+        required: true,
+        options: PLACE_CATEGORIES.map((k) => ({
+          value: k,
+          label: k[0]!.toUpperCase() + k.slice(1),
+        })),
+      },
+      { name: 'url', label: 'Link (https)', kind: 'url', required: true },
+      { name: 'distance', label: 'Distance', kind: 'text', hint: 'e.g. 10 min drive' },
+      { name: 'note', label: 'Note', kind: 'textarea' },
     ],
   },
 };

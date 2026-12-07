@@ -7,7 +7,7 @@ import { TRIP_MS, tripAmount } from '@wedding/game/trip';
 
 /**
  * Easter eggs on the guest home page (signed-in households only):
- * - 🍄 the mushroom in the top-left corner melts the page into rainbows for a minute
+ * - 🍄 the mushroom in the bottom-left corner melts the page into rainbows for a minute
  * - ↑↑↓↓←→←→ B A (or swipe ↑↑↓↓←→←→ on a phone): 8-bit mode for a minute
  * - tap the site title 7 times: pixel fireworks
  * - type "party" (outside a text box): disco lights
@@ -359,7 +359,7 @@ export function EasterEggs({ titleId }: { titleId: string }) {
         aria-label="A suspicious mushroom"
         title="Hmm… a mushroom"
         onClick={trip}
-        className="fixed left-3 top-3 z-20 rounded-full bg-surface/80 p-1.5 transition hover:scale-110"
+        className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-20 rounded-full bg-surface/80 p-1.5 transition hover:scale-110"
       >
         <Pixel draw={mushroom} scale={2} />
       </button>
