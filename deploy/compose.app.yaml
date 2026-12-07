@@ -123,6 +123,9 @@ services:
     labels:
       caddy: http://${SITE_HOST}
       caddy.reverse_proxy: '{{upstreams 3000}}'
+      # www → bare domain (only resolves once production launches with a www DNS record).
+      caddy_1: http://www.${SITE_HOST}
+      caddy_1.redir: 'https://${SITE_HOST}{uri} permanent'
     mem_limit: 320m
 
 networks:
