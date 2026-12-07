@@ -51,3 +51,41 @@ body {
     opacity: 0.55;
   }
 }
+
+/* Hero lasers (tent-scene.tsx): beams sweep slowly and drift through the theme's colours.
+   Smooth movement only; no blinking (photosensitivity). Still with reduced motion. */
+@keyframes wd-sweep {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+@keyframes wd-beam-color {
+  0%,
+  100% {
+    stroke: var(--wd-color-accent-3);
+  }
+  33% {
+    stroke: var(--wd-color-accent-2);
+  }
+  66% {
+    stroke: var(--wd-color-light);
+  }
+}
+.wd-laser {
+  transform-box: view-box;
+  transform-origin: 160px 150px;
+  animation: wd-sweep 7s ease-in-out infinite alternate;
+}
+.wd-beam {
+  stroke: var(--wd-color-accent-3);
+  animation: wd-beam-color 9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-laser,
+  .wd-beam {
+    animation: none;
+  }
+}

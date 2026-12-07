@@ -1,4 +1,5 @@
 import { Countdown } from './countdown';
+import { TentScene } from './tent-scene';
 import type { Household, SiteSettings } from './types';
 
 /** "Saturday, May 22, 2027" from an ISO date-time, in the wedding's own calendar day. */
@@ -22,9 +23,7 @@ function status(h: Household) {
     : { text: 'Sorry you can’t make it', cta: 'Change RSVP', yes: false };
 }
 
-const BULBS = [0, 14, 22, 14, 0, 14, 22, 14, 0];
-
-/** Top of the page: string lights, names, date, countdown and the household's RSVP status. */
+/** Top of the page: the tent scene, names, date, countdown and the household's RSVP status. */
 export function Hero({
   title,
   site,
@@ -38,25 +37,13 @@ export function Hero({
   const subline = site.subline ?? weddingDay(site.weddingAt);
   return (
     <header
-      className="-mx-4 flex flex-col items-center gap-6 px-4 pt-14 pb-4 text-center"
+      className="-mx-4 flex flex-col items-center gap-6 px-4 pt-8 pb-4 text-center"
       style={{
         background:
           'radial-gradient(ellipse at 50% 0%, var(--wd-color-bg-glow) 0%, transparent 70%)',
       }}
     >
-      <div aria-hidden className="flex justify-center gap-6 sm:gap-9">
-        {BULBS.map((y, i) => (
-          <span
-            key={i}
-            className="h-2.5 w-2.5 rounded-full bg-light motion-safe:animate-[wd-twinkle_4s_ease-in-out_infinite]"
-            style={{
-              marginTop: y,
-              boxShadow: '0 0 16px 6px color-mix(in srgb, var(--wd-color-light) 50%, transparent)',
-              animationDelay: `${(i % 4) * 0.9}s`,
-            }}
-          />
-        ))}
-      </div>
+      <TentScene className="w-full max-w-md" />
       <p className="font-accent text-xs font-bold uppercase tracking-[0.3em] text-moss">
         {site.tagline ?? 'You’re invited to a party under the tent'}
       </p>

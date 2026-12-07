@@ -79,5 +79,8 @@ look later without touching each component.
 - One migration (0008): `site_settings`, `song_votes`, and `sort_order`/`label` on
   `content_sections`.
 - The guest page is wider (`max-w-6xl`). The RSVP form and game card stay narrow.
+- The hero and the code-entry page show an SVG tent scene in theme colours: two generic
+  silhouettes at the DJ table, string lights, and lasers that sweep slowly and drift through
+  colours. Nothing flashes, and it holds still with reduced motion.
 - The corner mushroom moved to the bottom-left so it no longer covers the sticky nav.
 - Fake seed data covers every module, so previews and staging show the full page.

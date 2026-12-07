@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { CodeEntry } from './_guest/code-entry';
 import { EasterEggs, SiteGnome } from './_eggs/easter-eggs';
 import { Hero } from './_guest/hero';
+import { TentScene } from './_guest/tent-scene';
 import { PageModule } from './_guest/modules';
 import { ReportProblem } from './_guest/report-problem';
 import { SiteNav } from './_guest/site-nav';
@@ -46,13 +47,8 @@ export default async function Home() {
 
   if (!h) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center gap-8 px-4 pt-12 pb-24 text-center">
-        <div
-          aria-hidden
-          className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-accent bg-surface shadow-[0_0_40px_-8px_var(--color-accent)]"
-        >
-          <span className="h-2.5 w-2.5 rounded-full bg-accent" />
-        </div>
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center gap-6 px-4 pt-8 pb-24 text-center">
+        <TentScene className="w-full max-w-sm" />
         <h1 id="site-title" className="select-none font-display text-5xl tracking-tight">
           {title}
         </h1>
