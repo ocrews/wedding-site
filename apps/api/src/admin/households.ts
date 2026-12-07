@@ -3,7 +3,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { auditLog, guests, households, rsvps } from '@wedding/schema/db';
-import { type CodeCrypto, generateCode } from '../codes/codes.js';
+import { type CodeCrypto, generateCode } from '../household-code/codes.js';
 import { MAX_EXTRA_GUESTS, parseGuestList } from './csv.js';
 import { renderSlips } from './slips.js';
 

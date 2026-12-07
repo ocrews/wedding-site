@@ -4,7 +4,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { auditLog, households } from '@wedding/schema/db';
 import { buildApp } from '../app.js';
-import { codeCrypto } from '../codes/codes.js';
+import { codeCrypto } from '../household-code/codes.js';
 import { freshDb, TEST_DATABASE_URL } from '../test/db.js';
 import { SESSION_COOKIE } from './routes.js';
 import { memoryStore } from './store.js';

@@ -9,7 +9,7 @@ import { githubOAuth } from './admin/github.js';
 import type { AdminAuthConfig, AdminSession } from './admin/routes.js';
 import { redisStore } from './admin/store.js';
 import { buildApp } from './app.js';
-import { DEV_ENC_KEY, DEV_PEPPER, codeCrypto } from './codes/codes.js';
+import { DEV_ENC_KEY, DEV_PEPPER, codeCrypto } from './household-code/codes.js';
 import { runMigrations } from './db/migrate.js';
 import { seedFakeData } from './db/seed.js';
 
