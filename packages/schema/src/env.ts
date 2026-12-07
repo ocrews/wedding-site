@@ -45,6 +45,8 @@ export const apiEnvSchema = baseEnvSchema
      */
     CODE_PEPPER: z.string().min(32).optional(),
     CODE_ENC_KEY: z.string().min(32).optional(),
+    /** Guest sessions last until this date (set it to the day after the wedding). Default: 180 days. */
+    GUEST_SESSION_UNTIL: z.iso.date().optional(),
     /** Origin printed on slips and in their QR codes (production: the launch domain). */
     SLIP_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
     /** Comma-separated numeric GitHub user ids allowed into /admin. */

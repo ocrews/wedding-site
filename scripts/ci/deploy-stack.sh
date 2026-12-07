@@ -5,7 +5,8 @@
 #   deploy-stack.sh <stack> <hostname> <image-tag>
 # Env: GHCR_USER, GHCR_TOKEN (short-lived workflow token, used only to pull images).
 #      ADMIN_AUTH (github|fake|off), ADMIN_GITHUB_CLIENT_ID, ADMIN_GITHUB_CLIENT_SECRET, ADMIN_GITHUB_IDS,
-#      CODE_PEPPER, CODE_ENC_KEY, SLIP_BASE_URL
+#      CODE_PEPPER, CODE_ENC_KEY, SLIP_BASE_URL, GUEST_SESSION_UNTIL → app.env (api)
+#      SITE_TITLE → web.env (web)
 #      → written to the stack's app.env on the host (mode 600) over SSH stdin, never as arguments.
 set -euo pipefail
 
@@ -20,17 +21,21 @@ cleanup() { ssh host 'docker logout ghcr.io >/dev/null 2>&1' || true; }
 trap cleanup EXIT
 
 echo "::group::app settings"
-app_env() {
+# env_lines KEY... → KEY=value lines for the keys that are set (values may not contain newlines).
+env_lines() {
   local k v
-  for k in ADMIN_AUTH ADMIN_GITHUB_CLIENT_ID ADMIN_GITHUB_CLIENT_SECRET ADMIN_GITHUB_IDS \
-           CODE_PEPPER CODE_ENC_KEY SLIP_BASE_URL; do
+  for k in "$@"; do
     v=${!k:-}
     [[ -z "$v" ]] && continue
     [[ "$v" == *$'\n'* || "$v" == *$'\r'* ]] && { echo "::error::$k contains a newline" >&2; exit 1; }
     printf '%s=%s\n' "$k" "$v"
   done
 }
-app_env | ssh host "umask 077 && mkdir -p '/opt/wedding/stacks/$stack' && cat > '/opt/wedding/stacks/$stack/app.env'"
+put() { ssh host "umask 077 && mkdir -p '/opt/wedding/stacks/$stack' && cat > '/opt/wedding/stacks/$stack/$1'"; }
+# api: secrets + settings. web: display settings only (it never sees secrets).
+env_lines ADMIN_AUTH ADMIN_GITHUB_CLIENT_ID ADMIN_GITHUB_CLIENT_SECRET ADMIN_GITHUB_IDS \
+  CODE_PEPPER CODE_ENC_KEY SLIP_BASE_URL GUEST_SESSION_UNTIL | put app.env
+env_lines SITE_TITLE | put web.env
 echo "admin auth: ${ADMIN_AUTH:-off}"
 echo "::endgroup::"
 

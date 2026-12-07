@@ -1,16 +1,16 @@
 /*
  * Design tokens. Components reference only these variables; the theme is a token swap.
- * v0.1 palette is a placeholder in the "tent at dusk" direction — final theme lands in v0.2.
+ * Emerald/forest green + gold (Owen's colors); fine-tuning lands with the content sections.
  */
 :root {
-  --wd-color-bg: #1b1622;
-  --wd-color-surface: #261f30;
-  --wd-color-text: #f3ead8;
-  --wd-color-text-muted: #b9ad98;
-  --wd-color-accent: #f2b84b; /* lantern glow */
-  --wd-color-accent-2: #7fc8a9; /* moss */
+  --wd-color-bg: #0f241b; /* deep forest */
+  --wd-color-surface: #173326;
+  --wd-color-text: #f5eedb;
+  --wd-color-text-muted: #b9c6b4;
+  --wd-color-accent: #e0b04a; /* gold lantern glow */
+  --wd-color-accent-2: #3fae7c; /* emerald */
   --wd-color-accent-3: #d97bd0; /* rave */
-  --wd-color-border: #3a3145;
+  --wd-color-border: #2b5442;
 
   --wd-font-display: 'Georgia', 'Times New Roman', serif;
   --wd-font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

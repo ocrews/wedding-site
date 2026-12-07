@@ -79,6 +79,16 @@ const app = buildApp(
     },
     admin: { auth: adminAuth(), store: redisStore(redis), recordLogin, rateLimitRedis: redis },
     households: { db, codes, slipBaseUrl: env.SLIP_BASE_URL ?? env.PUBLIC_ORIGIN },
+    guest: {
+      db,
+      codes,
+      store: redisStore(redis),
+      publicOrigin: env.PUBLIC_ORIGIN,
+      sessionUntil: env.GUEST_SESSION_UNTIL
+        ? new Date(`${env.GUEST_SESSION_UNTIL}T23:59:59Z`)
+        : new Date(Date.now() + 180 * 24 * 3600 * 1000),
+      rateLimitRedis: redis,
+    },
   },
   { logger: { level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] } },
 );
