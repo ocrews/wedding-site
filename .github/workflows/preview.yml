@@ -63,6 +63,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Previews can't be GitHub App callback URLs; they get a one-click fake admin instead.
+          # The api refuses ADMIN_AUTH=fake on any stack that isn't pr-N/local (see env.ts).
+          ADMIN_AUTH: fake
       - name: Comment preview URL
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:

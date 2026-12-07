@@ -51,6 +51,11 @@ jobs:
           SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Admin sign-in turns on once the environment's GitHub App is configured (ADR-0003).
+          ADMIN_AUTH: ${{ vars.ADMIN_GITHUB_CLIENT_ID && 'github' || 'off' }}
+          ADMIN_GITHUB_CLIENT_ID: ${{ vars.ADMIN_GITHUB_CLIENT_ID }}
+          ADMIN_GITHUB_CLIENT_SECRET: ${{ secrets.ADMIN_GITHUB_CLIENT_SECRET }}
+          ADMIN_GITHUB_IDS: ${{ vars.ADMIN_GITHUB_IDS }}
 
   production:
     if: startsWith(github.ref, 'refs/tags/v') && vars.PRODUCTION_READY == 'true'
@@ -78,3 +83,7 @@ jobs:
           PROD_HOSTNAME: ${{ vars.PROD_HOSTNAME }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ADMIN_AUTH: ${{ vars.ADMIN_GITHUB_CLIENT_ID && 'github' || 'off' }}
+          ADMIN_GITHUB_CLIENT_ID: ${{ vars.ADMIN_GITHUB_CLIENT_ID }}
+          ADMIN_GITHUB_CLIENT_SECRET: ${{ secrets.ADMIN_GITHUB_CLIENT_SECRET }}
+          ADMIN_GITHUB_IDS: ${{ vars.ADMIN_GITHUB_IDS }}

@@ -4,6 +4,8 @@
 # CI helper: deploy one app stack to the host configured as `host` in ~/.ssh/config.
 #   deploy-stack.sh <stack> <hostname> <image-tag>
 # Env: GHCR_USER, GHCR_TOKEN (short-lived workflow token, used only to pull images).
+#      ADMIN_AUTH (github|fake|off), ADMIN_GITHUB_CLIENT_ID, ADMIN_GITHUB_CLIENT_SECRET, ADMIN_GITHUB_IDS
+#      → written to the stack's app.env on the host (mode 600) over SSH stdin, never as arguments.
 set -euo pipefail
 
 stack=$1 hostname=$2 tag=$3
@@ -15,6 +17,20 @@ echo "::endgroup::"
 
 cleanup() { ssh host 'docker logout ghcr.io >/dev/null 2>&1' || true; }
 trap cleanup EXIT
+
+echo "::group::app settings"
+app_env() {
+  local k v
+  for k in ADMIN_AUTH ADMIN_GITHUB_CLIENT_ID ADMIN_GITHUB_CLIENT_SECRET ADMIN_GITHUB_IDS; do
+    v=${!k:-}
+    [[ -z "$v" ]] && continue
+    [[ "$v" == *$'\n'* || "$v" == *$'\r'* ]] && { echo "::error::$k contains a newline" >&2; exit 1; }
+    printf '%s=%s\n' "$k" "$v"
+  done
+}
+app_env | ssh host "umask 077 && mkdir -p '/opt/wedding/stacks/$stack' && cat > '/opt/wedding/stacks/$stack/app.env'"
+echo "admin auth: ${ADMIN_AUTH:-off}"
+echo "::endgroup::"
 
 echo "::group::deploy $stack ($tag) → $hostname"
 ssh host "wedding-deploy up '$stack' '$hostname' '$tag'" < deploy/compose.app.yaml

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildApp } from './app.js';
+import { buildApp, reqSerializer } from './app.js';
 
 const ok = async () => {};
 const fail = async () => {
@@ -30,5 +30,13 @@ describe('api health', () => {
     expect(res.statusCode).toBe(503);
     expect(res.json()).toEqual({ status: 'error', checks: { postgres: 'error', redis: 'ok' } });
     expect(res.body).not.toContain('10.0.0.5');
+  });
+});
+
+describe('request logging', () => {
+  it('never includes query strings, headers or cookies', () => {
+    expect(
+      reqSerializer({ id: 'r1', method: 'GET', url: '/admin/auth/callback?code=secret&state=s' }),
+    ).toEqual({ id: 'r1', method: 'GET', path: '/admin/auth/callback' });
   });
 });

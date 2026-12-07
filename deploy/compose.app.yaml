@@ -1,6 +1,8 @@
 # App stack as deployed on a host (staging, production, or a pr-N preview).
 # Values come from the stack's .env, written by /usr/local/bin/wedding-deploy on the host:
 #   STACK, SITE_HOST, IMAGE_TAG, REGISTRY, POSTGRES_PASSWORD (generated on the host, never in CI).
+# App settings and secrets (admin sign-in, later code keys) arrive in app.env, written by CI's
+# deploy-stack.sh over SSH stdin with mode 600.
 # Caddy (edge stack) discovers the caddy.* labels and routes SITE_HOST here.
 
 x-node: &node
@@ -59,7 +61,11 @@ services:
       <<: *node-env
       PORT: 4000
       STACK: ${STACK:?STACK must be set (staging, production or pr-N)}
+      PUBLIC_ORIGIN: https://${SITE_HOST}
       DATABASE_URL: postgres://wedding:${POSTGRES_PASSWORD}@postgres:5432/wedding
+    env_file:
+      - path: app.env
+        required: false
     networks: [internal, edge]
     depends_on:
       postgres: { condition: service_healthy }

@@ -15,7 +15,12 @@ const config: NextConfig = {
   transpilePackages: ['@wedding/ui'],
   poweredByHeader: false,
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // Admin pages show private data: never cache anywhere (browser, Cloudflare, Caddy).
+      { source: '/admin/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+      { source: '/admin', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+    ];
   },
 };
 
