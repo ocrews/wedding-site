@@ -7,6 +7,7 @@
 #      ADMIN_AUTH (github|fake|off), ADMIN_GITHUB_CLIENT_ID, ADMIN_GITHUB_CLIENT_SECRET, ADMIN_GITHUB_IDS,
 #      CODE_PEPPER, CODE_ENC_KEY, SLIP_BASE_URL, GUEST_SESSION_UNTIL → app.env (api)
 #      SITE_TITLE → web.env (web)
+#      BACKUP_* → backup.env (backup; production only)
 #      → written to the stack's app.env on the host (mode 600) over SSH stdin, never as arguments.
 set -euo pipefail
 
@@ -36,7 +37,11 @@ put() { ssh host "umask 077 && mkdir -p '/opt/wedding/stacks/$stack' && cat > '/
 env_lines ADMIN_AUTH ADMIN_GITHUB_CLIENT_ID ADMIN_GITHUB_CLIENT_SECRET ADMIN_GITHUB_IDS \
   CODE_PEPPER CODE_ENC_KEY SLIP_BASE_URL GUEST_SESSION_UNTIL | put app.env
 env_lines SITE_TITLE | put web.env
+# backup: only production sets these; elsewhere the file is empty and the backup service idles.
+env_lines BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY \
+  BACKUP_AGE_RECIPIENT BACKUP_PREFIX | put backup.env
 echo "admin auth: ${ADMIN_AUTH:-off}"
+echo "backups: $([[ -n ${BACKUP_S3_BUCKET:-} ]] && echo on || echo off)"
 echo "::endgroup::"
 
 echo "::group::deploy $stack ($tag) → $hostname"

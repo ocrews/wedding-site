@@ -134,7 +134,7 @@ jobs:
           cd infra/ansible
           ansible-lint --offline bootstrap.yml site.yml
       - name: shellcheck
-        run: shellcheck scripts/*.sh scripts/ci/*.sh infra/ansible/roles/edge/files/wedding-deploy
+        run: shellcheck scripts/*.sh scripts/ci/*.sh scripts/backup/*.sh docker/backup/*.sh infra/ansible/roles/edge/files/wedding-deploy
       - name: Pinned images exist
         run: |
           imgs=$(grep -hoE '[a-z0-9./-]+:[A-Za-z0-9._-]+' infra/ansible/roles/edge/defaults/main.yml)

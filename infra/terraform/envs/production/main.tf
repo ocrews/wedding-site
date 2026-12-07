@@ -53,6 +53,45 @@ module "stack" {
   alert_emails  = var.alert_emails
 }
 
+# Nightly encrypted database backups (ADR-0010). The host's token can write but, thanks to the
+# lock, can't delete or overwrite a backup until it's 28 days old; the lifecycle rule removes it
+# at 30 days. API tokens for the bucket are created by hand in the dashboard (scoped to it).
+resource "cloudflare_r2_bucket" "backups" {
+  account_id = var.cloudflare_account_id
+  name       = "wedding-db-backups"
+  location   = "enam"
+}
+
+resource "cloudflare_r2_bucket_lifecycle" "backups" {
+  account_id  = var.cloudflare_account_id
+  bucket_name = cloudflare_r2_bucket.backups.name
+  rules = [{
+    id         = "expire-after-30-days"
+    enabled    = true
+    conditions = { prefix = "" }
+    delete_objects_transition = {
+      condition = { type = "Age", max_age = 2592000 }
+    }
+    abort_multipart_uploads_transition = {
+      condition = { type = "Age", max_age = 86400 }
+    }
+  }]
+}
+
+resource "cloudflare_r2_bucket_lock" "backups" {
+  account_id  = var.cloudflare_account_id
+  bucket_name = cloudflare_r2_bucket.backups.name
+  rules = [{
+    id        = "keep-28-days"
+    enabled   = true
+    condition = { type = "Age", max_age_seconds = 2419200 }
+  }]
+}
+
+output "backup_bucket" {
+  value = cloudflare_r2_bucket.backups.name
+}
+
 output "ipv4" {
   value = module.stack.ipv4
 }
