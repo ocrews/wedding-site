@@ -321,6 +321,8 @@ function HouseholdCard({
 }) {
   const [code, setCode] = useState<string | null>(null);
   const [newGuest, setNewGuest] = useState('');
+  const invited = h.guests.filter((g) => g.kind === 'invited').length;
+  const extrasUsed = h.guests.length - invited;
   const status = (g: Guest) => (g.attending === true ? '✓ ' : g.attending === false ? '✗ ' : '');
   const patch = (body: Record<string, unknown>) =>
     run(() =>
@@ -333,9 +335,7 @@ function HouseholdCard({
         <div>
           <span className="mr-2 font-mono text-xs text-muted">#{h.number}</span>
           <span className="font-display text-lg">{h.label}</span>
-          {h.maxExtraGuests > 0 && (
-            <span className="ml-2 text-sm text-muted">+{h.maxExtraGuests}</span>
-          )}
+          <span className="ml-2 text-sm text-muted">up to {invited + h.maxExtraGuests}</span>
         </div>
         <div className="flex gap-1 text-xs">
           {!h.hasCode && <span className="text-rave">no code</span>}
@@ -351,6 +351,9 @@ function HouseholdCard({
             .join('  ·  ')}
         </p>
       )}
+      <p className="mt-1 text-xs text-muted">
+        {invited} named · {extrasUsed} of {h.maxExtraGuests} extra spot(s) used
+      </p>
       {h.notes && <p className="mt-1 text-xs text-muted">{h.notes}</p>}
 
       <details className="mt-2">
@@ -373,7 +376,7 @@ function HouseholdCard({
             {h.mailedAt ? 'Unmark mailed' : 'Mark mailed'}
           </button>
           <label className="flex items-center gap-1 text-xs text-muted">
-            Extra guests
+            Extra spots
             <select
               className="rounded border border-line bg-surface px-1"
               value={h.maxExtraGuests}

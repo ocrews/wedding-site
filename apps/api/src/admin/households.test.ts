@@ -172,6 +172,7 @@ describe.skipIf(!TEST_DATABASE_URL)('admin guest list API (real Postgres)', () =
       payload: { firstName: 'Late Add (Fake)' },
     });
     expect(add.statusCode).toBe(201);
+    expect((await list()).totals.invited).toBe(4);
     const g = (await list()).households[0].guests.find(
       (x: { firstName: string }) => x.firstName === 'Late Add (Fake)',
     );
