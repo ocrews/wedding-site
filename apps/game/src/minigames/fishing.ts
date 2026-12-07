@@ -18,6 +18,22 @@ const BAR_X = 212;
 const BAR_Y = 30;
 const BAR_H = 100;
 const ZONE_H = 28;
+/** Reel feel, in bar-heights per second: rise while holding, sink when not; EASE = smoothing. */
+const REEL_UP = 0.75;
+const REEL_DOWN = 0.55;
+const REEL_EASE = 5;
+
+/**
+ * One frame of the reel zone (0 = top of the bar, 1 = bottom). Holding glides it up, letting go
+ * eases it down; velocity is smoothed so taps nudge instead of jump. Pure, so it's unit-tested.
+ */
+export function stepReel(y: number, v: number, holding: boolean, dt: number) {
+  const want = holding ? -REEL_UP : REEL_DOWN;
+  let nv = v + (want - v) * Math.min(1, dt * REEL_EASE);
+  const ny = Math.min(1, Math.max(0, y + nv * dt));
+  if ((ny === 0 && nv < 0) || (ny === 1 && nv > 0)) nv = 0;
+  return { y: ny, v: nv };
+}
 
 type State = 'ready' | 'cast' | 'wait' | 'bite' | 'reel';
 
@@ -25,7 +41,7 @@ type State = 'ready' | 'cast' | 'wait' | 'bite' | 'reel';
 export class FishingScene extends Minigame {
   readonly title = 'FISHING';
   readonly howTo =
-    'Tap / Space to cast. When you see "!", tap fast.\nThen HOLD to raise the green zone and keep the fish in it.';
+    'Tap / Space to cast. When you see "!", tap fast.\nThen HOLD to raise the green zone, let go to lower it.\nKeep the fish inside it.';
   private state: State = 'ready';
   private start = 0;
   private total = 0;
@@ -222,10 +238,9 @@ export class FishingScene extends Minigame {
       Math.sign(this.fishTarget - this.fishY) *
       Math.min(Math.abs(this.fishTarget - this.fishY), dt * 0.6 * this.fish.speed);
     // zone: hold to rise (0 = top), let go to sink
-    this.zoneV += (this.holding ? -2.2 : 1.8) * dt;
-    this.zoneV = Phaser.Math.Clamp(this.zoneV, -1.2, 1.2);
-    this.zoneY = Phaser.Math.Clamp(this.zoneY + this.zoneV * dt, 0, 1);
-    if (this.zoneY === 0 || this.zoneY === 1) this.zoneV = 0;
+    // Hold: glide up at a steady speed. Let go: ease back down. Speed changes are smoothed, so a
+    // quick tap is a small nudge, never a jump.
+    ({ y: this.zoneY, v: this.zoneV } = stepReel(this.zoneY, this.zoneV, this.holding, dt));
 
     const half = ZONE_H / 2 / BAR_H;
     const zy = half + this.zoneY * (1 - 2 * half);

@@ -10,6 +10,7 @@ import { chip } from './audio';
 import { PAL } from './theme';
 import type { MinigameData } from './minigames/base';
 import { MINIGAME_SCENES, sceneKey } from './minigames';
+import type { Minigame, MinigameButton } from './minigames/base';
 import {
   type ControlState,
   type CoupleCharacter,
@@ -26,6 +27,7 @@ export type {
   ControlState,
   CoupleCharacter,
   Emote,
+  MinigameButton,
   MinigameId,
   Npc,
   OtherGuest,
@@ -56,6 +58,10 @@ export interface GameHandle {
   destroy(): void;
   /** Play a minigame over the world. Resolves with the score, or null if the player quit. */
   play(id: MinigameId): Promise<number | null>;
+  /** On-screen buttons a minigame wants the page to show while it runs. */
+  buttons(id: MinigameId): readonly MinigameButton[];
+  /** Forward a press/release of one of those buttons to the running minigame. */
+  button(id: MinigameId, button: string, down: boolean): void;
   setProgress(p: WorldProgress): void;
   emote(kind: Emote): void;
   /** The mushroom: colours drift slowly for about a minute (gentler with reduced motion). */
@@ -108,6 +114,8 @@ export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
       });
       return playing;
     },
+    buttons: (id) => (game.scene.getScene(sceneKey(id)) as Minigame).buttons(),
+    button: (id, b, down) => (game.scene.getScene(sceneKey(id)) as Minigame).button(b, down),
     setProgress: (p) => world().setProgress(p),
     emote: (kind) => world().emote(kind),
     trip() {

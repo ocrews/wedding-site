@@ -45,7 +45,7 @@ function arrow(g: Phaser.GameObjects.Graphics, lane: number, color: number, fill
 export class DanceScene extends Minigame {
   readonly title = 'DANCE-OFF';
   readonly howTo =
-    'Hit the arrows as they cross the line.\nArrow keys / D F J K, or tap the lanes.';
+    'Hit the arrows as they cross the line.\nArrow keys / D F J K, or the big buttons below.';
   private notes: Note[] = [];
   private start = 0;
   private score = 0;
@@ -59,6 +59,19 @@ export class DanceScene extends Minigame {
 
   constructor() {
     super(sceneKey('dance'));
+  }
+
+  override buttons() {
+    return [
+      { id: '0', label: '←', name: 'Left' },
+      { id: '1', label: '↓', name: 'Down' },
+      { id: '2', label: '↑', name: 'Up' },
+      { id: '3', label: '→', name: 'Right' },
+    ];
+  }
+
+  override button(id: string, down: boolean) {
+    if (down) this.press(Number(id));
   }
 
   private clock() {

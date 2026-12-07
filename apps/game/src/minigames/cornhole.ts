@@ -10,13 +10,16 @@ const FROM = { x: VW / 2, y: 146 };
 const BOARD = { x: VW / 2 - 20, y: 18, w: 40, h: 64 };
 const HOLE = { x: VW / 2, y: 32, r: 6 };
 
-type Step = 'aim' | 'power' | 'flying';
+/** aim → (tap) → ready → (press) → charging → (release) → flying */
+type Step = 'aim' | 'ready' | 'charging' | 'flying';
+/** Seconds to fill the meter; holding past full lets it drop back (don't overcook it). */
+const FILL_S = 1.1;
 
-/** Cornhole: lock the aim, then the power. 8 bags; in the hole = 3, on the board = 1. */
+/** Cornhole: tap to lock the aim, hold to charge, release to throw. Hole = 3, board = 1. */
 export class CornholeScene extends Minigame {
   readonly title = 'CORNHOLE';
   readonly howTo =
-    'Tap / Space once to lock your aim,\nagain to set the power. 8 bags.\nHole = 3 pts, board = 1 pt.';
+    'Tap / Space to lock your aim.\nThen HOLD to power up and let go to throw.\n8 bags. Hole = 3 pts, board = 1 pt.';
   private step: Step = 'aim';
   private angle = 0;
   private power = 0;
@@ -50,7 +53,8 @@ export class CornholeScene extends Minigame {
       .rectangle(0, 0, 8, 50, num(UI.panel), 0.8)
       .setOrigin(0, 1)
       .setStrokeStyle(1, num(UI.border));
-    this.powerBar = this.add.rectangle(1, -1, 6, 0, num(T.power)).setOrigin(0, 1);
+    // Full height; the fill is shown by scaling (a 0px-tall shape can't be resized).
+    this.powerBar = this.add.rectangle(1, -1, 6, 48, num(T.power)).setOrigin(0, 1).setScale(1, 0);
     this.powerBox = this.add.container(206, 140, [bg, this.powerBar]).setVisible(false);
     this.hudText = this.hud(4, 4);
     this.msg = this.add
@@ -59,7 +63,11 @@ export class CornholeScene extends Minigame {
       .setResolution(4)
       .setDepth(800);
     this.input.on('pointerdown', () => this.press());
-    this.input.keyboard!.on('keydown-SPACE', () => this.press());
+    this.input.on('pointerup', () => this.release());
+    this.input.on('pointerupoutside', () => this.release());
+    const kb = this.input.keyboard!;
+    kb.on('keydown-SPACE', (e: KeyboardEvent) => !e.repeat && this.press());
+    kb.on('keyup-SPACE', () => this.release());
     this.updateHud();
   }
 
@@ -80,13 +88,20 @@ export class CornholeScene extends Minigame {
   private press() {
     if (this.phase !== 'play') return;
     if (this.step === 'aim') {
-      this.step = 'power';
-      this.t0 = this.time.now;
+      this.step = 'ready';
+      this.power = 0;
+      this.powerBar.setScale(1, 0);
       this.powerBox.setVisible(true);
+      this.say('Hold to power up!');
       chip.sfx('blip');
-    } else if (this.step === 'power') {
-      this.throw();
+    } else if (this.step === 'ready') {
+      this.step = 'charging';
+      this.t0 = this.time.now;
     }
+  }
+
+  private release() {
+    if (this.phase === 'play' && this.step === 'charging') this.throw();
   }
 
   private throw() {
@@ -133,9 +148,11 @@ export class CornholeScene extends Minigame {
     if (this.phase !== 'play') return;
     const t = (this.time.now - this.t0) / 1000;
     if (this.step === 'aim') this.angle = Math.sin(t * 2.2) * 0.42;
-    if (this.step === 'power') {
-      this.power = (1 - Math.cos(t * 3)) / 2;
-      this.powerBar.setDisplaySize(6, this.power * 48);
+    if (this.step === 'charging') {
+      // Fills steadily while held; past full it falls back, then climbs again.
+      const f = (t / FILL_S) % 2;
+      this.power = f <= 1 ? f : 2 - f;
+      this.powerBar.setScale(1, this.power);
     }
     if (this.step !== 'flying') {
       this.aimLine.clear();

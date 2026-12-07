@@ -23,7 +23,7 @@ import { Trivia } from './overlays/trivia';
 import { RsvpChat } from './rsvp-chat';
 import { LINES, PITCH, QUEST_ACCEPT, QUEST_LINES, TOASTS } from './script';
 import { TopBar } from './top-bar';
-import { TouchControls } from './touch';
+import { MinigameButtons, TouchControls } from './touch';
 import {
   type Controls,
   type Couple,
@@ -86,6 +86,7 @@ export function GameView({
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [playing, setPlaying] = useState<SceneGameId | null>(null);
+  const [mgButtons, setMgButtons] = useState<ReturnType<Handle['buttons']>>([]);
   const [hh, setHh] = useState(household);
   const hhRef = useRef(household);
   const [rsvpOpen, setRsvpOpen] = useState(false);
@@ -116,9 +117,11 @@ export function GameView({
     setDialog(null);
     setOverlay(null);
     setPlaying(id);
+    setMgButtons(h.buttons(id));
     controls.current.locked = true;
     const score = await h.play(id);
     setPlaying(null);
+    setMgButtons([]);
     if (score != null) setOverlay({ kind: 'result', game: id, score, result: null });
   }, []);
 
@@ -323,6 +326,13 @@ export function GameView({
             if (dialog) setDialog(advance(dialog));
             else controls.current.action = true;
           }}
+        />
+      )}
+
+      {playing && mgButtons.length > 0 && (
+        <MinigameButtons
+          buttons={mgButtons}
+          onButton={(b, down) => handle.current?.button(playing, b, down)}
         />
       )}
 

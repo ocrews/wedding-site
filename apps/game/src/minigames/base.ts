@@ -11,11 +11,21 @@ export interface MinigameData {
   reducedMotion: boolean;
 }
 
+export interface MinigameButton {
+  id: string;
+  label: string;
+  /** Accessible name. */
+  name: string;
+}
+
 /** Every minigame is laid out on a 240×160 virtual screen, scaled to fit. */
 import type { SceneGameId } from '@wedding/schema/game';
 
 /** Phaser scene key for a minigame. */
 export const sceneKey = (id: SceneGameId) => `mg-${id}`;
+
+/** Height the page's minigame button row takes (keep in sync with game-view.tsx). */
+export const BUTTON_ROW_PX = 104;
 
 export const VW = 240;
 export const VH = 160;
@@ -72,11 +82,33 @@ export abstract class Minigame extends Phaser.Scene {
   protected abstract build(): void;
   protected abstract begin(): void;
 
+  /**
+   * Big on-screen buttons the page shows under the game while this minigame runs (e.g. the
+   * dance-off's arrows). Empty = none. `button(id, down)` receives presses and releases.
+   */
+  buttons(): readonly MinigameButton[] {
+    return [];
+  }
+  button(_id: string, _down: boolean): void {}
+
   create() {
     const cam = this.cameras.main;
     const fit = () => {
+      // Leave room at the bottom for the page's on-screen buttons, if this game has any.
+      const reserve = this.buttons().length ? BUTTON_ROW_PX : 0;
       const { width, height } = this.scale.gameSize;
-      cam.setZoom(Math.max(1, Math.min(width / VW, height / VH)));
+      const zoom = Math.max(1, Math.min(width / VW, (height - reserve) / VH));
+      // Clip to the game's frame, so things entering from off-screen (e.g. falling arrows) don't
+      // show in the empty space around it.
+      const w = Math.floor(VW * zoom);
+      const h = Math.floor(VH * zoom);
+      cam.setViewport(
+        Math.max(0, Math.floor((width - w) / 2)),
+        Math.max(0, Math.floor((height - reserve - h) / 2)),
+        w,
+        h,
+      );
+      cam.setZoom(zoom);
       cam.centerOn(VW / 2, VH / 2);
     };
     fit();
