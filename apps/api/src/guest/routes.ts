@@ -13,6 +13,7 @@ import {
   rsvps,
   songRequests,
 } from '@wedding/schema/db';
+import { readContent } from '../admin/content.js';
 import type { KvStore } from '../admin/store.js';
 import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
 
@@ -283,6 +284,17 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
     scope.get(
       '/guest/me',
       authed(async (s) => view(s.householdId)),
+    );
+
+    // Wedding info (schedule, travel, hotels, FAQ…): published sections only, household-gated.
+    scope.get(
+      '/guest/content',
+      authed(async () => ({
+        sections: (await readContent(db, true)).map(({ status: _s, ...sec }) => ({
+          ...sec,
+          items: sec.items.map(({ version: _v, ...i }) => i),
+        })),
+      })),
     );
 
     scope.post(

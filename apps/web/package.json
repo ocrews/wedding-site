@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@wedding/schema": "workspace:*",
     "@wedding/ui": "workspace:*",
     "next": "16.4.5",
     "react": "^19.3.0",

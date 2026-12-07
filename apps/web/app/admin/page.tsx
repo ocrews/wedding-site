@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { GuestAdmin } from './guest-admin';
+import { AdminTabs } from './admin-tabs';
 
 // Admin shell. Auth is enforced by the API (`/admin/me`); this page only renders what it says.
 export const dynamic = 'force-dynamic';
@@ -59,7 +59,7 @@ export default async function AdminPage() {
               Sign out
             </button>
           </form>
-          <GuestAdmin />
+          <AdminTabs />
         </>
       ) : me.mode === 'github' ? (
         <a className={button} href="/api/admin/auth/login">
