@@ -923,7 +923,9 @@ const FRAME: Record<Exclude<(typeof GLASSES)[number], 'none'>, string> = {
   red: PAL.red,
 };
 function glasses(c: Ctx, p: Pose, color: string, eyes: (c: Ctx, p: Pose) => void) {
-  const lenses = p.side ? [p.left ? 4 : 9] : [5, 8];
+  // Front: two separate lenses with a skin gap and a bridge between them, so they read as a
+  // pair, not one bar. Side: one lens and the arm back to the ear.
+  const lenses = p.side ? [p.left ? 4 : 9] : [4, 9];
   for (const x of lenses) {
     px(c, x, 5, PAL.glass, 3, 2);
     px(c, x, 4, color, 3, 1);
@@ -931,8 +933,9 @@ function glasses(c: Ctx, p: Pose, color: string, eyes: (c: Ctx, p: Pose) => void
   }
   if (p.side) px(c, p.left ? 7 : 6, 4, color, 3, 1);
   else {
-    px(c, 4, 5, color, 1, 1);
-    px(c, 11, 5, color, 1, 1);
+    px(c, 7, 5, color, 2, 1);
+    px(c, 3, 5, color, 1, 1);
+    px(c, 12, 5, color, 1, 1);
   }
   eyes(c, p);
 }
