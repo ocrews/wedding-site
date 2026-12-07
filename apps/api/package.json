@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
+    "@fastify/rate-limit": "^11.3.0",
     "@wedding/schema": "workspace:*",
     "@wedding/seed": "workspace:*",
     "drizzle-orm": "0.45.4",

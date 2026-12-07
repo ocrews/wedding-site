@@ -73,7 +73,7 @@ const app = buildApp(
         await redis.ping();
       },
     },
-    admin: { auth: adminAuth(), store: redisStore(redis), recordLogin },
+    admin: { auth: adminAuth(), store: redisStore(redis), recordLogin, rateLimitRedis: redis },
   },
   { logger: { level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] } },
 );

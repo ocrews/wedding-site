@@ -1,5 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Redis } from 'ioredis';
 import type { GitHubOAuth, GitHubUser } from './github.js';
 import type { KvStore } from './store.js';
 
@@ -23,6 +25,8 @@ export interface AdminDeps {
   store: KvStore;
   /** Persist the login (admin_users upsert + audit log). Failures don't block sign-in. */
   recordLogin?: (user: AdminSession, requestId: string) => Promise<void>;
+  /** Shared counter store for the sign-in rate limit. Omitted in tests (in-memory). */
+  rateLimitRedis?: Redis;
 }
 
 export interface AdminSession {
@@ -53,7 +57,6 @@ const sessionKey = (t: string) => `admin:sess:${sha256(t)}`;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 /** Sign-in attempts (login + callback + fake-login) per client IP per window. */
 export const SIGNIN_LIMIT = 20;
-const SIGNIN_WINDOW_S = 10 * 60;
 
 const cookieOpts = (maxAge: number) =>
   ({ path: '/', httpOnly: true, secure: true, sameSite: 'lax', maxAge }) as const;
@@ -107,20 +110,6 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
       .catch((err: unknown) => req.log.error({ err }, 'recordLogin failed'));
   }
 
-  /**
-   * Client IP: traffic only reaches the api through Cloudflare Tunnel → Caddy, so Cloudflare's
-   * CF-Connecting-IP is the real client. Never logged or stored; only hashed into a counter key.
-   */
-  async function overLimit(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
-    const h = req.headers['cf-connecting-ip'];
-    const ip = (typeof h === 'string' && h.length <= 64 ? h : req.ip) || 'unknown';
-    const n = await store.incr(`admin:rl:${sha256(ip)}`, SIGNIN_WINDOW_S);
-    if (n <= SIGNIN_LIMIT) return false;
-    reply.header('retry-after', String(SIGNIN_WINDOW_S));
-    await reply.code(429).send({ error: 'too_many_requests' });
-    return true;
-  }
-
   /** State-changing POSTs must come from our own origin (cookies are SameSite=Lax as well). */
   function sameOrigin(req: FastifyRequest): boolean {
     return auth.mode !== 'off' && req.headers.origin === auth.publicOrigin;
@@ -156,70 +145,92 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
     return reply.redirect('/admin', 303);
   });
 
-  if (auth.mode === 'fake') {
-    app.post('/admin/auth/fake-login', async (req, reply) => {
-      noStore(reply);
-      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
-      if (await overLimit(req, reply)) return reply;
-      await startSession(req, reply, FAKE_ADMIN, true);
-      return reply.redirect('/admin', 303);
-    });
-  }
-
-  if (auth.mode === 'github') {
-    const redirectUri = `${auth.publicOrigin}${callbackPath}`;
-
-    app.get('/admin/auth/login', async (req, reply) => {
-      noStore(reply);
-      if (await overLimit(req, reply)) return reply;
-      const state = token();
-      const verifier = token();
-      const challenge = b64url(createHash('sha256').update(verifier).digest());
-      await store.set(`admin:oauth:${state}`, verifier, OAUTH_TTL_S);
-      // Binds the flow to this browser, so a link with someone else's code can't sign you in.
-      reply.setCookie(OAUTH_COOKIE, state, cookieOpts(OAUTH_TTL_S));
-      return reply.redirect(
-        auth.github.authorizeUrl({ state, codeChallenge: challenge, redirectUri }),
-        302,
-      );
-    });
-
-    app.get<{ Querystring: { code?: string; state?: string; error?: string } }>(
-      '/admin/auth/callback',
-      async (req, reply) => {
-        noStore(reply);
-        if (await overLimit(req, reply)) return reply;
-        reply.clearCookie(OAUTH_COOKIE, { path: '/' });
-        const { code, state } = req.query;
-        const cookieState = req.cookies[OAUTH_COOKIE];
-        if (
-          !code ||
-          !state ||
-          !cookieState ||
-          !TOKEN_RE.test(state) ||
-          !safeEqual(state, cookieState) ||
-          code.length > 200
-        ) {
-          return reply.code(400).send({ error: 'invalid_request' });
-        }
-        const verifier = await store.take(`admin:oauth:${state}`);
-        if (!verifier) return reply.code(400).send({ error: 'expired' });
-
-        let user: GitHubUser;
-        try {
-          user = await auth.github.userFromCode({ code, codeVerifier: verifier, redirectUri });
-        } catch (err) {
-          req.log.warn({ err }, 'github sign-in failed');
-          return reply.code(502).send({ error: 'github_unavailable' });
-        }
-        if (!auth.allowedGithubIds.includes(user.id)) {
-          req.log.warn({ githubUserId: user.id }, 'admin sign-in denied: not on allowlist');
-          return reply.code(403).send({ error: 'not_an_admin' });
-        }
-        await startSession(req, reply, user, false);
-        return reply.redirect('/admin', 303);
+  /**
+   * Sign-in routes live in their own scope with a per-IP limit. Traffic only reaches the api
+   * through Cloudflare Tunnel → Caddy, so CF-Connecting-IP is the real client. The key is hashed;
+   * IPs are never logged or stored.
+   */
+  void app.register(async (scope) => {
+    await scope.register(rateLimit, {
+      max: SIGNIN_LIMIT,
+      timeWindow: '10 minutes',
+      nameSpace: 'admin:rl:',
+      ...(deps.rateLimitRedis ? { redis: deps.rateLimitRedis } : {}),
+      keyGenerator: (req) => {
+        const h = req.headers['cf-connecting-ip'];
+        return sha256((typeof h === 'string' && h.length <= 64 ? h : req.ip) || 'unknown');
       },
-    );
+      errorResponseBuilder: (_req, ctx) => ({
+        statusCode: ctx.statusCode,
+        error: 'too_many_requests',
+      }),
+    });
+    signInRoutes(scope);
+  });
+
+  function signInRoutes(app: FastifyInstance) {
+    if (auth.mode === 'fake') {
+      app.post('/admin/auth/fake-login', async (req, reply) => {
+        noStore(reply);
+        if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
+        await startSession(req, reply, FAKE_ADMIN, true);
+        return reply.redirect('/admin', 303);
+      });
+    }
+
+    if (auth.mode === 'github') {
+      const redirectUri = `${auth.publicOrigin}${callbackPath}`;
+
+      app.get('/admin/auth/login', async (req, reply) => {
+        noStore(reply);
+        const state = token();
+        const verifier = token();
+        const challenge = b64url(createHash('sha256').update(verifier).digest());
+        await store.set(`admin:oauth:${state}`, verifier, OAUTH_TTL_S);
+        // Binds the flow to this browser, so a link with someone else's code can't sign you in.
+        reply.setCookie(OAUTH_COOKIE, state, cookieOpts(OAUTH_TTL_S));
+        return reply.redirect(
+          auth.github.authorizeUrl({ state, codeChallenge: challenge, redirectUri }),
+          302,
+        );
+      });
+
+      app.get<{ Querystring: { code?: string; state?: string; error?: string } }>(
+        '/admin/auth/callback',
+        async (req, reply) => {
+          noStore(reply);
+          reply.clearCookie(OAUTH_COOKIE, { path: '/' });
+          const { code, state } = req.query;
+          const cookieState = req.cookies[OAUTH_COOKIE];
+          if (
+            !code ||
+            !state ||
+            !cookieState ||
+            !TOKEN_RE.test(state) ||
+            !safeEqual(state, cookieState) ||
+            code.length > 200
+          ) {
+            return reply.code(400).send({ error: 'invalid_request' });
+          }
+          const verifier = await store.take(`admin:oauth:${state}`);
+          if (!verifier) return reply.code(400).send({ error: 'expired' });
+
+          let user: GitHubUser;
+          try {
+            user = await auth.github.userFromCode({ code, codeVerifier: verifier, redirectUri });
+          } catch (err) {
+            req.log.warn({ err }, 'github sign-in failed');
+            return reply.code(502).send({ error: 'github_unavailable' });
+          }
+          if (!auth.allowedGithubIds.includes(user.id)) {
+            req.log.warn({ githubUserId: user.id }, 'admin sign-in denied: not on allowlist');
+            return reply.code(403).send({ error: 'not_an_admin' });
+          }
+          await startSession(req, reply, user, false);
+          return reply.redirect('/admin', 303);
+        },
+      );
+    }
   }
 }
 
