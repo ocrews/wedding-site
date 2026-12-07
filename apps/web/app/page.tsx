@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { CodeEntry } from './_guest/code-entry';
 import { RsvpForm } from './_guest/rsvp-form';
@@ -50,6 +51,18 @@ export default async function Home() {
           <p className="text-lg text-muted">
             Welcome, <span className="text-text">{h.greeting}</span>
           </p>
+          <Link
+            href="/play"
+            className="flex w-full items-center justify-between rounded-2xl border-2 border-accent bg-surface px-5 py-4 text-left transition hover:bg-accent/10"
+          >
+            <span>
+              <span className="block font-display text-xl">Explore the party grounds</span>
+              <span className="text-sm text-muted">
+                A little 8-bit adventure. Totally optional.
+              </span>
+            </span>
+            <span className="font-display text-2xl text-accent">▶</span>
+          </Link>
           <Tabs
             tabs={[
               { key: 'rsvp', label: 'RSVP' },
