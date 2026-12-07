@@ -38,6 +38,14 @@ check "web /healthz"   http://127.0.0.1:3000/healthz '"status":"ok"'
 check "web /"          http://127.0.0.1:3000/        'under the tent'
 check "api /healthz"   http://127.0.0.1:4000/healthz '"status":"ok"'
 check "api /readyz"    http://127.0.0.1:4000/readyz  '"postgres":"ok","redis":"ok"'
+
+# api applies migrations on boot and seeds fake data for non-production stacks.
+households=$(docker compose exec -T postgres psql -U "${POSTGRES_USER:-wedding}" -d "${POSTGRES_DB:-wedding}" -tAc 'select count(*) from households')
+if [[ "${households//[[:space:]]/}" -lt 1 ]]; then
+  echo "FAIL db: expected seeded households, got '${households}'"
+  exit 1
+fi
+echo "ok   db migrated + seeded (${households//[[:space:]]/} households)"
 # Worker has no host port; check from inside its container.
 worker=$(docker compose exec -T worker wget -qO- http://127.0.0.1:4100/healthz)
 [[ "$worker" == *'"status":"ok"'* ]] || { echo "FAIL worker: $worker"; exit 1; }

@@ -8,6 +8,8 @@
 *.pdf
 *.dump
 *.sql
+# Schema migrations are code (DDL only, never data). Still scanned by pii-guard.
+!packages/schema/migrations/*.sql
 *.sql.gz
 data/
 exports/

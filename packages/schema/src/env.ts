@@ -13,6 +13,18 @@ export const apiEnvSchema = baseEnvSchema.extend({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  /** local | staging | production | pr-N. Fake seed data is only ever loaded outside production. */
+  STACK: z
+    .string()
+    .regex(/^(local|test|staging|production|pr-\d{1,5})$/)
+    .default('local'),
+  /** Apply pending migrations before listening (single api instance; guarded by an advisory lock). */
+  MIGRATE_ON_BOOT: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /** Where the SQL migrations live. Defaults to ../migrations next to the bundled dist/. */
+  MIGRATIONS_DIR: z.string().optional(),
 });
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 

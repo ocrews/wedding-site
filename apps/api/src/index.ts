@@ -1,7 +1,11 @@
+import { fileURLToPath } from 'node:url';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { Redis } from 'ioredis';
 import pg from 'pg';
 import { apiEnvSchema, parseEnv } from '@wedding/schema';
 import { buildApp } from './app.js';
+import { runMigrations } from './db/migrate.js';
+import { seedFakeData } from './db/seed.js';
 
 const env = parseEnv(apiEnvSchema, process.env);
 
@@ -23,6 +27,15 @@ const app = buildApp(
   },
   { logger: { level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] } },
 );
+
+if (env.MIGRATE_ON_BOOT) {
+  // Bundled: dist/index.js → ../migrations (copied into the image). Dev: set MIGRATIONS_DIR.
+  const dir = env.MIGRATIONS_DIR ?? fileURLToPath(new URL('../migrations', import.meta.url));
+  await runMigrations(pool, dir);
+  app.log.info({ stack: env.STACK }, 'migrations applied');
+  const seeded = await seedFakeData(drizzle({ client: pool }), env.STACK);
+  app.log.info(seeded, 'seed');
+}
 
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
