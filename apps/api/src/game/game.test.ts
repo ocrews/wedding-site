@@ -53,7 +53,7 @@ describe.skipIf(!TEST_DATABASE_URL)('game: characters + couple (real Postgres)',
     await pool?.end();
   });
   beforeEach(async () => {
-    await db.execute(sql`truncate households, avatars, game_settings, audit_log cascade`);
+    await db.execute(sql`truncate households, avatars, game_settings, tickets, audit_log cascade`);
   });
 
   async function household(names: string[]) {
@@ -188,5 +188,164 @@ describe.skipIf(!TEST_DATABASE_URL)('game: characters + couple (real Postgres)',
         })
       ).statusCode,
     ).toBe(403);
+  });
+
+  it('congrats messages wait for approval, and editing sends them back for review', async () => {
+    const a = await household(['Sam (Fake)']);
+    const b = await household(['Viewer (Fake)']);
+    const msg = (payload: object) =>
+      app.inject({
+        method: 'PUT',
+        url: `/guest/avatars/${a.guestIds[0]}/message`,
+        cookies: a.cookies,
+        headers: w,
+        payload,
+      });
+    expect((await msg({ message: 'Congrats! (Fake)' })).statusCode).toBe(409); // no character yet
+    await app.inject({
+      method: 'PUT',
+      url: `/guest/avatars/${a.guestIds[0]}`,
+      cookies: a.cookies,
+      headers: w,
+      payload: { look: DEFAULT_LOOK },
+    });
+    expect((await msg({ message: 'Congrats! (Fake)' })).json()).toEqual({
+      message: 'Congrats! (Fake)',
+      messageStatus: 'pending',
+    });
+
+    const seenBy = async (c: Record<string, string>) => {
+      const r = await game(c);
+      if (r.statusCode !== 200) throw new Error(`game ${r.statusCode} ${r.body}`);
+      return r.json().others as { firstName: string; message: string | null }[];
+    };
+    expect(await seenBy(b.cookies)).toEqual([
+      expect.objectContaining({ firstName: 'Sam (Fake)', message: null }),
+    ]);
+    expect((await seenBy(a.cookies)).length).toBe(0); // your own household isn't in "others"
+    expect((await game(a.cookies)).json().guests[0]).toMatchObject({
+      message: 'Congrats! (Fake)',
+      messageStatus: 'pending',
+    });
+
+    const qr = await app.inject({ method: 'GET', url: '/admin/game/messages', cookies: admin });
+    if (qr.statusCode !== 200) throw new Error(`queue ${qr.statusCode} ${qr.body}`);
+    const queue = qr.json().messages;
+    expect(queue).toEqual([
+      expect.objectContaining({ firstName: 'Sam (Fake)', status: 'pending' }),
+    ]);
+    expect(
+      (await app.inject({ method: 'GET', url: '/admin/game', cookies: admin })).json()
+        .pendingMessages,
+    ).toBe(1);
+    const approve = await app.inject({
+      method: 'POST',
+      url: `/admin/game/messages/${queue[0].id}`,
+      cookies: admin,
+      headers: w,
+      payload: { status: 'approved' },
+    });
+    expect(approve.json()).toMatchObject({ status: 'approved', pendingMessages: 0 });
+    expect((await seenBy(b.cookies))[0]!.message).toBe('Congrats! (Fake)');
+
+    await msg({ message: 'Edited (Fake)' });
+    expect((await seenBy(b.cookies))[0]!.message).toBeNull();
+    await app.inject({
+      method: 'POST',
+      url: `/admin/game/messages/${queue[0].id}`,
+      cookies: admin,
+      headers: w,
+      payload: { status: 'hidden' },
+    });
+    expect((await seenBy(b.cookies))[0]!.message).toBeNull();
+  });
+
+  it('the test household is reusable, signs in, and never counts or prints', async () => {
+    const real = await household(['Real (Fake)']);
+    void real;
+    const make = () =>
+      app.inject({
+        method: 'POST',
+        url: '/admin/test-household',
+        cookies: admin,
+        headers: w,
+        payload: {},
+      });
+    const first = (await make()).json();
+    expect(first).toMatchObject({ created: true });
+    const again = (await make()).json();
+    expect(again).toMatchObject({ created: false, id: first.id, code: first.code });
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/guest/login',
+      headers: w,
+      payload: { code: first.code },
+    });
+    expect(login.statusCode).toBe(200);
+
+    const list = (
+      await app.inject({ method: 'GET', url: '/admin/households', cookies: admin })
+    ).json();
+    expect(list.households.find((h: { isTest: boolean }) => h.isTest)).toMatchObject({
+      label: 'Test household (TEST)',
+    });
+    expect(list.totals).toMatchObject({ households: 1, invited: 1 });
+
+    const pdf = await app.inject({
+      method: 'GET',
+      url: `/admin/slips.pdf?ids=${first.id}`,
+      cookies: admin,
+    });
+    expect(pdf.statusCode).toBe(404); // the test household is never printed
+  });
+
+  it('tickets: signed-in guests only, device context trimmed, admin resolves, daily cap', async () => {
+    const h = await household(['Sam (Fake)']);
+    const send = (cookies: Record<string, string>, payload: object) =>
+      app.inject({ method: 'POST', url: '/guest/tickets', cookies, headers: w, payload });
+    expect((await send({}, { category: 'game', description: 'Stuck (Fake)' })).statusCode).toBe(
+      401,
+    );
+    expect(
+      (await send(h.cookies, { category: 'nope', description: 'Stuck (Fake)' })).statusCode,
+    ).toBe(400);
+    const ok = await send(h.cookies, {
+      category: 'game',
+      description: 'I got stuck by the barn (Fake)',
+      context: {
+        page: '/play',
+        viewport: '390x844',
+        game: { x: 3, y: 4 },
+        email: 'should-be-dropped@example.test',
+      },
+    });
+    expect(ok.statusCode).toBe(201);
+
+    const list = (
+      await app.inject({ method: 'GET', url: '/admin/tickets', cookies: admin })
+    ).json();
+    expect(list.open).toBe(1);
+    expect(list.tickets[0]).toMatchObject({
+      category: 'game',
+      status: 'open',
+      context: { page: '/play', game: { x: 3, y: 4 } },
+    });
+    expect(JSON.stringify(list.tickets[0].context)).not.toContain('should-be-dropped');
+
+    const done = await app.inject({
+      method: 'PATCH',
+      url: `/admin/tickets/${list.tickets[0].id}`,
+      cookies: admin,
+      headers: w,
+      payload: { status: 'resolved', adminNote: 'Fixed the fence (Fake)' },
+    });
+    expect(done.json()).toEqual({ ok: true, open: 0 });
+
+    for (let i = 0; i < 9; i++)
+      await send(h.cookies, { category: 'site', description: `Report ${i} (Fake)` });
+    expect(
+      (await send(h.cookies, { category: 'site', description: 'One too many (Fake)' })).statusCode,
+    ).toBe(429);
   });
 });

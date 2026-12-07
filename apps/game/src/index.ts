@@ -6,10 +6,16 @@
 import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import type { Outfit } from './art';
-import { type ControlState, type CoupleCharacter, type SceneHooks, WorldScene } from './scene';
+import {
+  type ControlState,
+  type CoupleCharacter,
+  type OtherGuest,
+  type SceneHooks,
+  WorldScene,
+} from './scene';
 import type { Npc, Topic } from './world';
 
-export type { AvatarLook, ControlState, CoupleCharacter, Npc, Outfit, Topic };
+export type { AvatarLook, ControlState, CoupleCharacter, Npc, OtherGuest, Outfit, Topic };
 export { character, CHAR_H, CHAR_W, DIRS } from './art';
 export { NPCS } from './world';
 
@@ -17,9 +23,11 @@ export interface GameOptions {
   controls: ControlState;
   onTalk: (npc: Npc) => void;
   onHint: (npc: Npc | null) => void;
+  onMove?: ((pos: { x: number; y: number }) => void) | undefined;
   look: AvatarLook;
   outfit?: Outfit | undefined;
   couple?: CoupleCharacter[] | undefined;
+  others?: OtherGuest[] | undefined;
   weddingMode?: boolean | undefined;
 }
 

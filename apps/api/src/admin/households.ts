@@ -176,6 +176,7 @@ export function householdRoutes(app: FastifyInstance, deps: HouseholdDeps): void
         codeIssuedAt: households.codeIssuedAt,
         slipPrintedAt: households.slipPrintedAt,
         mailedAt: households.mailedAt,
+        isTest: households.isTest,
       })
       .from(households)
       .orderBy(asc(households.number));
@@ -199,17 +200,21 @@ export function householdRoutes(app: FastifyInstance, deps: HouseholdDeps): void
       ...h,
       guests: (byHh.get(h.id) ?? []).map(({ householdId: _, ...g }) => g),
     }));
-    const invited = gs.filter((g) => g.kind === 'invited').length;
+    // The admin's test household never counts toward the real numbers.
+    const realHs = hs.filter((h) => !h.isTest);
+    const testIds = new Set(hs.filter((h) => h.isTest).map((h) => h.id));
+    const realGs = gs.filter((g) => !testIds.has(g.householdId));
+    const invited = realGs.filter((g) => g.kind === 'invited').length;
     return {
       households: rows,
       totals: {
-        households: hs.length,
+        households: realHs.length,
         invited,
-        extraAllowed: hs.reduce((n, h) => n + h.maxExtraGuests, 0),
-        maxPeople: invited + hs.reduce((n, h) => n + h.maxExtraGuests, 0),
-        attending: gs.filter((g) => g.attending === true).length,
-        declined: gs.filter((g) => g.attending === false).length,
-        withoutCode: hs.filter((h) => !h.hasCode).length,
+        extraAllowed: realHs.reduce((n, h) => n + h.maxExtraGuests, 0),
+        maxPeople: invited + realHs.reduce((n, h) => n + h.maxExtraGuests, 0),
+        attending: realGs.filter((g) => g.attending === true).length,
+        declined: realGs.filter((g) => g.attending === false).length,
+        withoutCode: realHs.filter((h) => !h.hasCode).length,
       },
     };
   }
@@ -439,6 +444,49 @@ export function householdRoutes(app: FastifyInstance, deps: HouseholdDeps): void
     }),
   );
 
+  /**
+   * The admin's test household: sign in with its code to see the site and game as a guest.
+   * Created once (reused after), never counted in totals and never printed on slips.
+   */
+  app.post(
+    '/admin/test-household',
+    pre,
+    handle(async (req) => {
+      return db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select({
+            id: households.id,
+            blob: households.codeCiphertext,
+            status: households.codeStatus,
+          })
+          .from(households)
+          .where(eq(households.isTest, true))
+          .limit(1);
+        if (existing) {
+          const code =
+            existing.blob && existing.status === 'active'
+              ? codes.decrypt(existing.blob, existing.id)
+              : await issueCode(tx, existing.id);
+          return { id: existing.id, code, created: false };
+        }
+        const h = await createHousehold(tx, {
+          label: 'Test household (TEST)',
+          greeting: 'Test household',
+          guests: ['Test Guest A', 'Test Guest B'],
+          maxExtraGuests: 2,
+          notes: 'Admin test household: not counted, never printed.',
+        });
+        await tx.update(households).set({ isTest: true }).where(eq(households.id, h.id));
+        const [row] = await tx
+          .select({ blob: households.codeCiphertext })
+          .from(households)
+          .where(eq(households.id, h.id));
+        await audit(tx, req, 'household', h.id, 'create_test_household');
+        return { id: h.id, code: codes.decrypt(row!.blob!, h.id), created: true };
+      });
+    }),
+  );
+
   /** Give every household without a code one (e.g. after seeding or manual SQL). */
   app.post(
     '/admin/codes/issue-missing',
@@ -526,6 +574,7 @@ export function householdRoutes(app: FastifyInstance, deps: HouseholdDeps): void
         .where(
           and(
             eq(households.codeStatus, 'active'),
+            eq(households.isTest, false),
             sql`${households.codeCiphertext} is not null`,
             wanted ? inArray(households.id, wanted) : undefined,
           ),

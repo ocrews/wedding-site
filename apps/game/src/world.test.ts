@@ -63,4 +63,47 @@ describe('world map', () => {
       expect(r.has(`${p.x},${p.y}`)).toBe(true);
     }
   });
+
+  it('scatters guests stably, never adjacent, and never cutting anyone off', async () => {
+    const { scatter, openSpots } = await import('./world');
+    const ids = Array.from({ length: 120 }, (_, i) => `guest-${i}`);
+    const a = scatter(ids);
+    const b = scatter([...ids].reverse());
+    expect(openSpots().length).toBeGreaterThan(150);
+    expect(a.size).toBeGreaterThan(100);
+    for (const [id, p] of a) expect(b.get(id)).toEqual(p);
+    const spots = [...a.values()];
+    for (const p of spots)
+      for (const q of spots)
+        if (p !== q) expect(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y))).toBeGreaterThan(1);
+    // With everyone placed, every NPC and the arch are still reachable.
+    const occupied = new Set(spots.map((p) => `${p.x},${p.y}`));
+    const seen = new Set<string>([`${SPAWN.x},${SPAWN.y}`]);
+    const q = [SPAWN];
+    while (q.length) {
+      const { x, y } = q.shift()!;
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const k = `${x + dx},${y + dy}`;
+        if (!seen.has(k) && !isSolid(x + dx, y + dy, occupied)) {
+          seen.add(k);
+          q.push({ x: x + dx, y: y + dy });
+        }
+      }
+    }
+    for (const n of NPCS)
+      expect(
+        [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ].some(([dx, dy]) => seen.has(`${n.x + dx!},${n.y + dy!}`)),
+      ).toBe(true);
+    expect(seen.has('14,32')).toBe(true);
+  });
 });

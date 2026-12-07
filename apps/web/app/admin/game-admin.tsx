@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { type AvatarLook, COUPLE_SLOTS } from '@wedding/schema/avatar';
 import { CharacterCreator, Preview } from '../_game/character-creator';
+import { MessagesAdmin } from './messages-admin';
 
 // Admin → Game: the couple's characters (name, look, wedding outfit, welcome message), wedding
 // mode, and "play as" links. Saved via /api/admin/game.
@@ -80,6 +81,7 @@ export function GameAdmin() {
           {data.weddingMode ? 'Turn off' : 'Turn on'}
         </button>
       </section>
+      <MessagesAdmin />
       {COUPLE_SLOTS.map((slot) => (
         <CoupleCard
           key={slot}

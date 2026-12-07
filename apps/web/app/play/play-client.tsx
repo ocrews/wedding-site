@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import { CharacterCreator, Preview } from '../_game/character-creator';
-import type { ContentSection } from '../_guest/types';
+import type { ContentSection, Household } from '../_guest/types';
+import { ReportProblem } from '../_guest/report-problem';
 import { type Page, pagesFor } from './dialog';
+import { RsvpChat } from './rsvp-chat';
 
 type Controls = { dx: number; dy: number; action: boolean; locked: boolean };
 type NpcLite = { id: string; name: string; topic: string; message?: string | undefined };
@@ -23,6 +25,14 @@ export interface Player {
   look: AvatarLook | null;
   coupleSlot?: number;
   weddingOutfit?: 'suit' | 'dress';
+  message?: string | null;
+  messageStatus?: 'pending' | 'approved' | 'hidden' | null;
+}
+export interface Other {
+  id: string;
+  firstName: string;
+  look: AvatarLook;
+  message: string | null;
 }
 
 /**
@@ -35,14 +45,18 @@ export function PlayClient({
   sections,
   players: initialPlayers,
   couple,
+  others,
   weddingMode,
+  household,
 }: {
   mode: 'guest' | 'couple';
   greeting: string;
   sections: ContentSection[];
   players: Player[];
   couple: Couple[];
+  others: Other[];
   weddingMode: boolean;
+  household: Household | null;
 }) {
   const [players, setPlayers] = useState(initialPlayers);
   const [stage, setStage] = useState<
@@ -64,7 +78,9 @@ export function PlayClient({
         look={p.look!}
         outfit={p.coupleSlot && weddingMode ? { wedding: p.weddingOutfit ?? 'suit' } : undefined}
         couple={couple.filter((c) => c.slot !== p.coupleSlot)}
+        others={others}
         weddingMode={weddingMode}
+        household={household}
         onExit={players.length > 1 ? () => setStage({ kind: 'pick' }) : undefined}
       />
     );
@@ -144,6 +160,16 @@ export function PlayClient({
             <div className="flex-1">
               <div className="font-display text-xl">{p.name}</div>
               {!p.look && <div className="text-xs text-muted">No character yet</div>}
+              {mode === 'guest' && p.look && (
+                <MessageEditor
+                  player={p}
+                  onSaved={(message, messageStatus) =>
+                    setPlayers((ps) =>
+                      ps.map((x) => (x.id === p.id ? { ...x, message, messageStatus } : x)),
+                    )
+                  }
+                />
+              )}
             </div>
             <div className="flex flex-col gap-1">
               {p.look && (
@@ -175,6 +201,92 @@ export function PlayClient({
   );
 }
 
+const STATUS: Record<string, string> = {
+  pending: 'Waiting for the couple to approve',
+  approved: 'Showing in the game',
+  hidden: 'Not shown',
+};
+
+/** One congrats message per guest; other players see it once the couple approves it. */
+function MessageEditor({
+  player,
+  onSaved,
+}: {
+  player: Player;
+  onSaved: (message: string | null, status: Player['messageStatus']) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(player.message ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open)
+    return (
+      <div className="mt-1 text-xs text-muted">
+        {player.message ? (
+          <>
+            “{player.message}”{' '}
+            <span className="opacity-70">· {STATUS[player.messageStatus ?? ''] ?? ''}</span>{' '}
+          </>
+        ) : null}
+        <button className="underline" onClick={() => setOpen(true)}>
+          {player.message ? 'Edit message' : 'Leave a congrats message'}
+        </button>
+      </div>
+    );
+  return (
+    <form
+      className="mt-2 flex flex-col gap-1"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        try {
+          const res = await fetch(`/api/guest/avatars/${player.id}/message`, {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ message: text }),
+          });
+          const out = (await res.json()) as {
+            message: string | null;
+            messageStatus: Player['messageStatus'];
+          };
+          if (!res.ok) throw new Error();
+          onSaved(out.message, out.messageStatus);
+          setOpen(false);
+        } catch {
+          setError('That didn’t save. Try again?');
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <textarea
+        className="h-20 w-full rounded-lg border border-line bg-bg px-2 py-1 text-sm"
+        maxLength={280}
+        placeholder="Other players will see this when they talk to you"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="flex items-center gap-2 text-xs">
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-full bg-accent px-3 py-1 text-surface"
+        >
+          Save
+        </button>
+        <button type="button" className="underline" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+        <span className="text-muted">
+          {280 - text.length} left · the couple approves messages first
+        </span>
+      </div>
+      {error && <span className="text-xs text-rave">{error}</span>}
+    </form>
+  );
+}
+
 /** The Phaser game (loaded on demand) plus DOM overlays: dialog box and touch controls. */
 function GameView({
   greeting,
@@ -182,7 +294,9 @@ function GameView({
   look,
   outfit,
   couple,
+  others,
   weddingMode,
+  household,
   onExit,
 }: {
   greeting: string;
@@ -190,7 +304,9 @@ function GameView({
   look: AvatarLook;
   outfit: { wedding: 'suit' | 'dress' } | undefined;
   couple: Couple[];
+  others: Other[];
   weddingMode: boolean;
+  household: Household | null;
   onExit: (() => void) | undefined;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -200,10 +316,19 @@ function GameView({
   const [hint, setHint] = useState<NpcLite | null>(null);
   const [dialog, setDialog] = useState<{ npc: NpcLite; pages: Page[]; i: number } | null>(null);
   const ctx = useRef({ greeting, sections });
-  const world = useRef({ look, outfit, couple, weddingMode });
+  const world = useRef({ look, outfit, couple, others, weddingMode });
+  const [hh, setHh] = useState(household);
+  const hhRef = useRef(household);
+  const [rsvpOpen, setRsvpOpen] = useState(false);
+  const pos = useRef({ x: 0, y: 0 });
 
   const openDialog = useCallback((npc: NpcLite) => {
     controls.current.locked = true;
+    // The DJ runs the RSVP as a conversation (guests only; the couple doesn't RSVP).
+    if (npc.topic === 'rsvp' && hhRef.current) {
+      setRsvpOpen(true);
+      return;
+    }
     setDialog({
       npc,
       pages: pagesFor(npc.topic, ctx.current.sections, ctx.current.greeting, npc),
@@ -227,6 +352,7 @@ function GameView({
           controls: controls.current,
           onTalk: (n) => openDialog(n),
           onHint: (n) => setHint(n),
+          onMove: (p) => (pos.current = p),
           ...world.current,
         });
         setLoading(false);
@@ -274,6 +400,12 @@ function GameView({
               Switch player
             </button>
           )}
+          {household && (
+            <ReportProblem
+              defaultCategory="game"
+              extraContext={() => ({ game: { ...pos.current } })}
+            />
+          )}
         </span>
         {hint && !dialog && (
           <span className="rounded-full bg-surface/90 px-3 py-1 text-xs text-accent">
@@ -308,6 +440,20 @@ function GameView({
           A
         </button>
       </div>
+
+      {rsvpOpen && hh && (
+        <RsvpChat
+          initial={hh}
+          onSaved={(next) => {
+            hhRef.current = next;
+            setHh(next);
+          }}
+          onClose={() => {
+            setRsvpOpen(false);
+            setTimeout(() => (controls.current.locked = false), 150);
+          }}
+        />
+      )}
 
       {dialog && page && (
         <div

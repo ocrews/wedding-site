@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import type { ContentSection, Household } from '../_guest/types';
-import { type Couple, PlayClient, type Player } from './play-client';
+import { type Couple, type Other, PlayClient, type Player } from './play-client';
 
 // The game is for signed-in households (and the couple via admin). No session → the code box.
 export const dynamic = 'force-dynamic';
@@ -62,7 +62,9 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
           sections={sections}
           players={players}
           couple={game.couple}
+          others={[]}
           weddingMode={game.weddingMode}
+          household={null}
         />
       );
     }
@@ -73,10 +75,18 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
   const [h, content, game] = await Promise.all([
     api<Household>('/guest/me', cookie),
     api<{ sections: ContentSection[] }>('/guest/content', cookie),
-    api<GameData & { guests: { guestId: string; firstName: string; look: AvatarLook | null }[] }>(
-      '/guest/game',
-      cookie,
-    ),
+    api<
+      GameData & {
+        guests: {
+          guestId: string;
+          firstName: string;
+          look: AvatarLook | null;
+          message: string | null;
+          messageStatus: Player['messageStatus'];
+        }[];
+        others: Other[];
+      }
+    >('/guest/game', cookie),
   ]);
   if (!h || !game) redirect('/');
   return (
@@ -84,9 +94,17 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
       mode="guest"
       greeting={h.greeting}
       sections={content?.sections ?? []}
-      players={game.guests.map((g) => ({ id: g.guestId, name: g.firstName, look: g.look }))}
+      players={game.guests.map((g) => ({
+        id: g.guestId,
+        name: g.firstName,
+        look: g.look,
+        message: g.message,
+        messageStatus: g.messageStatus,
+      }))}
       couple={game.couple}
+      others={game.others}
       weddingMode={game.weddingMode}
+      household={h}
     />
   );
 }

@@ -1,7 +1,18 @@
 import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from './art';
-import { COUPLE_SPOTS, HEIGHT, isSolid, NPCS, type Npc, SPAWN, TILE, tileAt, WIDTH } from './world';
+import {
+  COUPLE_SPOTS,
+  HEIGHT,
+  isSolid,
+  NPCS,
+  type Npc,
+  scatter,
+  SPAWN,
+  TILE,
+  tileAt,
+  WIDTH,
+} from './world';
 
 /** Input shared with the page's on-screen controls (touch D-pad and A button). */
 export interface ControlState {
@@ -22,14 +33,25 @@ export interface CoupleCharacter {
   message: string;
 }
 
+/** Another guest's saved character (first name, look, approved message only). */
+export interface OtherGuest {
+  id: string;
+  firstName: string;
+  look: AvatarLook;
+  message: string | null;
+}
+
 export interface SceneHooks {
   controls: ControlState;
   onTalk: (npc: Npc) => void;
   onHint: (npc: Npc | null) => void;
+  /** Called after each step (used to attach the position to problem reports). */
+  onMove?: ((pos: { x: number; y: number }) => void) | undefined;
   look: AvatarLook;
   /** Wear a wedding outfit (the couple, in wedding mode). */
   outfit?: art.Outfit | undefined;
   couple?: CoupleCharacter[] | undefined;
+  others?: OtherGuest[] | undefined;
   weddingMode?: boolean | undefined;
 }
 
@@ -309,6 +331,30 @@ export class WorldScene extends Phaser.Scene {
       });
     });
 
+    // --- other guests' characters, scattered around the grounds
+    const others = this.hooks.others ?? [];
+    const placed = scatter(others.map((o) => o.id));
+    const facings: art.Dir[] = ['down', 'left', 'right', 'down'];
+    others.forEach((o, i) => {
+      const spot = placed.get(o.id);
+      if (!spot) return;
+      const key = `guest-${i}`;
+      const facing = facings[(spot.x + spot.y) % facings.length]!;
+      this.canvasTexture(key, art.CHAR_W, art.CHAR_H, (c) => art.character(c, o.look, facing, 0));
+      this.placeCharacter(key, spot.x, spot.y);
+      this.occupied.add(`${spot.x},${spot.y}`);
+      this.talkers.push({
+        id: key,
+        name: o.firstName,
+        x: spot.x,
+        y: spot.y,
+        topic: 'guest',
+        color: 0,
+        kind: 'person',
+        ...(o.message ? { message: o.message } : {}),
+      });
+    });
+
     // --- player
     for (const d of art.DIRS)
       for (const f of [0, 1, 2])
@@ -350,7 +396,8 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-SPACE', () => this.talk());
     kb.on('keydown-E', () => this.talk());
     kb.on('keydown-ENTER', () => this.talk());
-    kb.removeCapture('SPACE,ENTER');
+    // Never swallow keystrokes: the page has text inputs (RSVP chat, dialogs).
+    kb.disableGlobalCapture();
     this.updateHint();
   }
 
@@ -399,13 +446,16 @@ export class WorldScene extends Phaser.Scene {
       this.talk();
     }
     if (this.moving || ctl.locked) return;
+    const typing = document.activeElement?.matches?.('input, textarea, select, [contenteditable]');
     const k = this.keys;
     let dx = ctl.dx;
     let dy = ctl.dy;
-    if (k.LEFT!.isDown || k.A!.isDown) dx = -1;
-    else if (k.RIGHT!.isDown || k.D!.isDown) dx = 1;
-    else if (k.UP!.isDown || k.W!.isDown) dy = -1;
-    else if (k.DOWN!.isDown || k.S!.isDown) dy = 1;
+    if (!typing) {
+      if (k.LEFT!.isDown || k.A!.isDown) dx = -1;
+      else if (k.RIGHT!.isDown || k.D!.isDown) dx = 1;
+      else if (k.UP!.isDown || k.W!.isDown) dy = -1;
+      else if (k.DOWN!.isDown || k.S!.isDown) dy = 1;
+    }
     if (!dx && !dy) return;
     if (dx && dy) dy = 0;
     this.facing = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
@@ -428,6 +478,7 @@ export class WorldScene extends Phaser.Scene {
       duration: STEP_MS,
       onComplete: () => {
         this.moving = false;
+        this.hooks.onMove?.({ ...this.pos });
         this.player.setTexture(`hero-${this.facing}-0`);
         this.updateHint();
       },
