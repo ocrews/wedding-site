@@ -1,0 +1,232 @@
+/**
+ * Database schema (Drizzle). The repo holds only the shape; real rows live in Postgres.
+ * See docs/adr/0004-data-model.md for the reasoning behind each table.
+ */
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  bigserial,
+  boolean,
+  check,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+const created = () => ts('created_at').notNull().defaultNow();
+const updated = () => ts('updated_at').notNull().defaultNow();
+const version = () => integer('version').notNull().default(1);
+
+// ---------------------------------------------------------------- enums
+
+export const codeStatus = pgEnum('code_status', ['active', 'revoked']);
+export const guestKind = pgEnum('guest_kind', ['invited', 'extra']);
+export const ageGroup = pgEnum('age_group', ['adult', 'child']);
+export const rsvpSource = pgEnum('rsvp_source', ['web', 'game', 'admin']);
+/** dj = "please play this"; karaoke = "I'll sing it". */
+export const songKind = pgEnum('song_kind', ['dj', 'karaoke']);
+/** Who sings a karaoke request. */
+export const songSinger = pgEnum('song_singer', ['me', 'us', 'couple']);
+export const songStatus = pgEnum('song_status', ['pending', 'approved', 'hidden']);
+export const visibility = pgEnum('visibility', ['public', 'household']);
+export const contentStatus = pgEnum('content_status', ['draft', 'published']);
+export const actorType = pgEnum('actor_type', ['guest', 'admin', 'system']);
+
+// ---------------------------------------------------------------- guests
+
+/**
+ * One row per invitation (household). The code itself is never stored: only an HMAC digest
+ * for lookup and an AES-GCM ciphertext so admins can reprint a slip.
+ */
+export const households = pgTable(
+  'households',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Admin-facing name, e.g. "Smith family". */
+    label: text('label').notNull(),
+    /** First names printed on the slip, e.g. "Sam & Alex". */
+    greeting: text('greeting').notNull(),
+    /** Extra guests (kids, plus-ones) this household may add at RSVP. */
+    maxExtraGuests: smallint('max_extra_guests').notNull().default(0),
+    codeDigest: bytea('code_digest'),
+    codeCiphertext: bytea('code_ciphertext'),
+    codeStatus: codeStatus('code_status').notNull().default('active'),
+    codeIssuedAt: ts('code_issued_at'),
+    slipPrintedAt: ts('slip_printed_at'),
+    mailedAt: ts('mailed_at'),
+    notes: text('notes'),
+    version: version(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    uniqueIndex('households_code_digest_key').on(t.codeDigest),
+    check('households_max_extra_guests_range', sql`${t.maxExtraGuests} between 0 and 5`),
+    check('households_label_nonempty', sql`length(trim(${t.label})) > 0`),
+    check('households_code_pair', sql`(${t.codeDigest} is null) = (${t.codeCiphertext} is null)`),
+  ],
+);
+
+/** Named invitees ("invited") and guests a household adds at RSVP ("extra"). */
+export const guests = pgTable(
+  'guests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    firstName: text('first_name').notNull(),
+    lastName: text('last_name'),
+    kind: guestKind('kind').notNull().default('invited'),
+    ageGroup: ageGroup('age_group').notNull().default('adult'),
+    /** Optional; entered by the guest for confirmations and reminders. */
+    email: text('email'),
+    dietary: text('dietary'),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    version: version(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    index('guests_household_idx').on(t.householdId),
+    check('guests_first_name_nonempty', sql`length(trim(${t.firstName})) > 0`),
+    check(
+      'guests_email_format',
+      sql`${t.email} is null or ${t.email} ~* '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$'`,
+    ),
+    check('guests_dietary_length', sql`${t.dietary} is null or length(${t.dietary}) <= 500`),
+  ],
+);
+
+/** One event, so one RSVP per guest. Idempotency is handled by idempotency_keys. */
+export const rsvps = pgTable('rsvps', {
+  guestId: uuid('guest_id')
+    .primaryKey()
+    .references(() => guests.id, { onDelete: 'cascade' }),
+  attending: boolean('attending').notNull(),
+  source: rsvpSource('source').notNull().default('web'),
+  respondedAt: ts('responded_at').notNull().defaultNow(),
+  version: version(),
+  updatedAt: updated(),
+});
+
+export const songRequests = pgTable(
+  'song_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    guestId: uuid('guest_id').references(() => guests.id, { onDelete: 'set null' }),
+    kind: songKind('kind').notNull(),
+    title: text('title').notNull(),
+    artist: text('artist').notNull(),
+    /** lower(title)|lower(artist), trimmed: groups duplicates so popular requests rise. */
+    normalizedKey: text('normalized_key').notNull(),
+    singer: songSinger('singer'),
+    dedication: text('dedication'),
+    status: songStatus('status').notNull().default('pending'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: created(),
+  },
+  (t) => [
+    index('song_requests_household_idx').on(t.householdId),
+    index('song_requests_kind_key_idx').on(t.kind, t.normalizedKey),
+    check('song_requests_karaoke_singer', sql`${t.kind} <> 'karaoke' or ${t.singer} is not null`),
+    check(
+      'song_requests_lengths',
+      sql`length(${t.title}) between 1 and 200 and length(${t.artist}) between 1 and 200 and (${t.dedication} is null or length(${t.dedication}) <= 280)`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------- content (CMS)
+
+export const contentSections = pgTable('content_sections', {
+  /** home, schedule, travel, stay, venue, faq, registry */
+  key: text('key').primaryKey(),
+  status: contentStatus('status').notNull().default('draft'),
+  publishedAt: ts('published_at'),
+  version: version(),
+  updatedAt: updated(),
+});
+
+export const contentItems = pgTable(
+  'content_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sectionKey: text('section_key')
+      .notNull()
+      .references(() => contentSections.key, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** Item type (hotel, roomBlock, airport, faq, …); body validated by its Zod schema. */
+    type: text('type').notNull(),
+    visibility: visibility('visibility').notNull().default('public'),
+    body: jsonb('body').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    version: version(),
+    updatedAt: updated(),
+  },
+  (t) => [index('content_items_section_idx').on(t.sectionKey, t.sortOrder)],
+);
+
+// ---------------------------------------------------------------- admin + cross-cutting
+
+/** Allowlist for admin sign-in (ADR-0003): keyed on the numeric GitHub user id. */
+export const adminUsers = pgTable('admin_users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  githubUserId: bigint('github_user_id', { mode: 'number' }).notNull().unique(),
+  githubLogin: text('github_login'),
+  displayName: text('display_name'),
+  createdAt: created(),
+  lastLoginAt: ts('last_login_at'),
+});
+
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    at: ts('at').notNull().defaultNow(),
+    actorType: actorType('actor_type').notNull(),
+    actorId: text('actor_id'),
+    entity: text('entity').notNull(),
+    entityId: text('entity_id'),
+    action: text('action').notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    requestId: text('request_id'),
+  },
+  (t) => [
+    index('audit_log_entity_idx').on(t.entity, t.entityId),
+    index('audit_log_at_idx').on(t.at),
+  ],
+);
+
+/** Replays of a guest request with the same Idempotency-Key return the stored response. */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    statusCode: smallint('status_code').notNull(),
+    response: jsonb('response').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.householdId, t.key] }),
+    index('idempotency_keys_created_idx').on(t.createdAt),
+  ],
+);

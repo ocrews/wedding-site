@@ -58,6 +58,7 @@ services:
     environment:
       <<: *node-env
       PORT: 4000
+      STACK: ${STACK:?STACK must be set (staging, production or pr-N)}
       DATABASE_URL: postgres://wedding:${POSTGRES_PASSWORD}@postgres:5432/wedding
     networks: [internal, edge]
     depends_on:

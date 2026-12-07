@@ -18,7 +18,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 RUN pnpm --filter "@wedding/${APP}" build
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm --filter "@wedding/${APP}" deploy --legacy --prod /out \
- && cp -r "apps/${APP}/dist" /out/dist
+ && cp -r "apps/${APP}/dist" /out/dist \
+ && if [ "${APP}" = api ]; then cp -r packages/schema/migrations /out/migrations; fi
 
 FROM ${NODE_IMAGE} AS runtime
 ARG APP

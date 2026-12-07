@@ -22,6 +22,17 @@ jobs:
     name: lint · typecheck · test · build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      # Disposable database for apps/api DB integration tests (wiped on every run).
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: wedding
+          POSTGRES_PASSWORD: change-me-local-only
+          POSTGRES_DB: wedding_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U wedding" --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +47,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+        env:
+          TEST_DATABASE_URL: postgres://wedding:change-me-local-only@127.0.0.1:5432/wedding_test
       - run: pnpm build
 
   pii-guard:

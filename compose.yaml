@@ -44,6 +44,7 @@ services:
     environment:
       <<: *node-env
       PORT: 4000
+      STACK: local
       DATABASE_URL: postgres://${POSTGRES_USER:-wedding}:${POSTGRES_PASSWORD:-change-me-local-only}@postgres:5432/${POSTGRES_DB:-wedding}
     ports:
       - '127.0.0.1:4000:4000'
