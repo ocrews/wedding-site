@@ -1,0 +1,436 @@
+import * as Phaser from 'phaser';
+import type { AvatarLook } from '@wedding/schema/avatar';
+import * as art from './art';
+import { COUPLE_SPOTS, HEIGHT, isSolid, NPCS, type Npc, SPAWN, TILE, tileAt, WIDTH } from './world';
+
+/** Input shared with the page's on-screen controls (touch D-pad and A button). */
+export interface ControlState {
+  dx: number;
+  dy: number;
+  /** Set to true for one "talk" press; the scene clears it. */
+  action: boolean;
+  /** While true (e.g. a dialog is open) the player can't move. */
+  locked: boolean;
+}
+
+/** The couple as characters in the world (greeting at the tent, or under the arch). */
+export interface CoupleCharacter {
+  slot: number;
+  name: string;
+  look: AvatarLook;
+  weddingOutfit: 'suit' | 'dress';
+  message: string;
+}
+
+export interface SceneHooks {
+  controls: ControlState;
+  onTalk: (npc: Npc) => void;
+  onHint: (npc: Npc | null) => void;
+  look: AvatarLook;
+  /** Wear a wedding outfit (the couple, in wedding mode). */
+  outfit?: art.Outfit | undefined;
+  couple?: CoupleCharacter[] | undefined;
+  weddingMode?: boolean | undefined;
+}
+
+const STEP_MS = 150;
+
+const GROUND_OF: Record<string, string> = {
+  ',': 'meadow',
+  '.': 'lawn',
+  '=': 'path',
+  ':': 'gravel',
+  '#': 'road',
+  t: 'tent-floor',
+  d: 'tent-floor',
+  P: 'tent-floor',
+  K: 'tent-floor',
+  '~': 'water',
+  h: 'gravel',
+  r: 'gravel',
+};
+
+function groundFor(c: string, x: number): string {
+  if (c === '*') return x < 38 ? 'meadow-flowers' : 'flowers';
+  return GROUND_OF[c] ?? (x < 38 ? 'meadow' : 'lawn');
+}
+
+type Group = { x: number; y: number; w: number; h: number; tiles: [number, number][] };
+
+/** Connected groups of the given tile characters (4-way), as bounding boxes. */
+function components(chars: string): Group[] {
+  const seen = new Set<string>();
+  const out: Group[] = [];
+  for (let y = 0; y < HEIGHT; y++)
+    for (let x = 0; x < WIDTH; x++) {
+      if (!chars.includes(tileAt(x, y)!) || seen.has(`${x},${y}`)) continue;
+      const tiles: [number, number][] = [];
+      const q: [number, number][] = [[x, y]];
+      seen.add(`${x},${y}`);
+      while (q.length) {
+        const [cx, cy] = q.pop()!;
+        tiles.push([cx, cy]);
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          const k = `${nx},${ny}`;
+          if (!seen.has(k) && chars.includes(tileAt(nx, ny) ?? '_')) {
+            seen.add(k);
+            q.push([nx, ny]);
+          }
+        }
+      }
+      const xs = tiles.map((t) => t[0]);
+      const ys = tiles.map((t) => t[1]);
+      const minX = Math.min(...xs);
+      const minY = Math.min(...ys);
+      out.push({
+        x: minX,
+        y: minY,
+        w: Math.max(...xs) - minX + 1,
+        h: Math.max(...ys) - minY + 1,
+        tiles,
+      });
+    }
+  return out;
+}
+
+function stamp(
+  ctx: art.Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  draw: (c: art.Ctx) => void,
+) {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
+  c.imageSmoothingEnabled = false;
+  draw(c);
+  ctx.drawImage(cv, x, y);
+}
+
+/** Anyone the player can talk to: fixed NPCs plus the couple. */
+type Talker = Npc & { message?: string };
+
+export class WorldScene extends Phaser.Scene {
+  private hooks!: SceneHooks;
+  private player!: Phaser.GameObjects.Image;
+  private pos = { ...SPAWN };
+  private facing: art.Dir = 'left';
+  private moving = false;
+  private frame = 0;
+  private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+  private hintIcon!: Phaser.GameObjects.Text;
+  private hinted: Talker | null = null;
+  private talkers: Talker[] = [];
+  private occupied = new Set<string>();
+
+  constructor() {
+    super('world');
+  }
+
+  init(data: SceneHooks) {
+    this.hooks = data;
+  }
+
+  private canvasTexture(key: string, w: number, h: number, draw: (c: art.Ctx) => void) {
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const tex = this.textures.createCanvas(key, w, h)!;
+    const c = tex.getContext();
+    c.imageSmoothingEnabled = false;
+    // Draw on a scratch canvas first: outline() reads pixels back.
+    stamp(c, 0, 0, w, h, draw);
+    tex.refresh();
+    return key;
+  }
+
+  private placeCharacter(key: string, x: number, y: number) {
+    return this.add
+      .image(x * TILE, (y + 1) * TILE, key)
+      .setOrigin(0, 1)
+      .setDepth(10 + y);
+  }
+
+  create() {
+    const W = WIDTH * TILE;
+    const H = HEIGHT * TILE;
+
+    // --- static world image: ground, buildings, props, trees (drawn once)
+    this.canvasTexture('world', W, H, (ctx) => {
+      for (let y = 0; y < HEIGHT; y++)
+        for (let x = 0; x < WIDTH; x++)
+          stamp(ctx, x * TILE, y * TILE, TILE, TILE, (c) =>
+            art.GROUND[groundFor(tileAt(x, y)!, x)]!(c, ((x * 31 + y * 17) % 4) + 1),
+          );
+      for (let y = 0; y < H; y += 12) art.px(ctx, 62 * TILE + 15, y, art.PAL.roadLine, 2, 6);
+      const each = (chars: string, draw: (c: art.Ctx, g: Group) => void) => {
+        for (const g of components(chars))
+          stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) => draw(c, g));
+      };
+      const tiles = (ch: string, draw: (c: art.Ctx) => void) => {
+        for (let y = 0; y < HEIGHT; y++)
+          for (let x = 0; x < WIDTH; x++)
+            if (tileAt(x, y) === ch) stamp(ctx, x * TILE, y * TILE, TILE, TILE, draw);
+      };
+      tiles('F', art.fence);
+      each('RD', (c, g) => {
+        const door = g.tiles.find(([x, y]) => tileAt(x, y) === 'D');
+        art.hillHome(c, g.w, g.h, door ? door[1] - g.y : Math.floor(g.h / 2));
+      });
+      each('r', (c, g) => art.barn(c, g.w, g.h, g.w * g.h < 20));
+      each('S', (c, g) => art.shed(c, g.w, g.h));
+      each('o', (c, g) => art.fountain(c, g.w, g.h));
+      each('A', (c, g) => art.arch(c, g.w));
+      each('K', (c, g) => art.djBooth(c, g.w));
+      tiles('h', art.hayBale);
+      tiles('b', art.barrel);
+      tiles('c', art.chair);
+      each('T', (c, g) => art.tree(c, g.w, g.h, g.x * 7 + g.y));
+    });
+    this.add.image(0, 0, 'world').setOrigin(0);
+
+    // --- dance floor: colours slowly cycle (~0.7 s per step; never a strobe)
+    const dance = components('d')[0];
+    if (dance) {
+      for (let phase = 0; phase < 4; phase++)
+        this.canvasTexture(`dance${phase}`, dance.w * TILE, dance.h * TILE, (c) => {
+          for (let y = 0; y < dance.h; y++)
+            for (let x = 0; x < dance.w; x++)
+              stamp(c, x * TILE, y * TILE, TILE, TILE, (t) => art.danceTile(t, phase + x + y));
+        });
+      const floor = this.add.image(dance.x * TILE, dance.y * TILE, 'dance0').setOrigin(0);
+      let phase = 0;
+      this.time.addEvent({
+        delay: 700,
+        loop: true,
+        callback: () => floor.setTexture(`dance${(phase = (phase + 1) % 4)}`),
+      });
+    }
+
+    // --- tent poles + string lights (drawn above characters for a sense of height)
+    this.canvasTexture('pole', TILE, TILE, art.tentPole);
+    const poles: [number, number][] = [];
+    for (let y = 0; y < HEIGHT; y++)
+      for (let x = 0; x < WIDTH; x++) if (tileAt(x, y) === 'P') poles.push([x, y]);
+    for (const [x, y] of poles)
+      this.add
+        .image(x * TILE, y * TILE, 'pole')
+        .setOrigin(0)
+        .setDepth(10 + y);
+    if (poles.length) {
+      const xs = poles.map((p) => p[0]);
+      const ys = poles.map((p) => p[1]);
+      const x0 = Math.min(...xs);
+      const x1 = Math.max(...xs);
+      const y0 = Math.min(...ys);
+      const y1 = Math.max(...ys);
+      this.canvasTexture('lights', (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE, (c) => {
+        const at = (p: [number, number]): [number, number] => [
+          (p[0] - x0) * TILE + 8,
+          (p[1] - y0) * TILE + 4,
+        ];
+        const line = (a: [number, number], b: [number, number], seed: number) =>
+          art.stringLights(c, ...at(a), ...at(b), seed);
+        const edge = (k: 0 | 1, v: number) =>
+          poles.filter((p) => p[k] === v).sort((a, b) => a[1 - k]! - b[1 - k]!);
+        for (const e of [edge(1, y0), edge(1, y1), edge(0, x0), edge(0, x1)])
+          for (let i = 0; i < e.length - 1; i++) line(e[i]!, e[i + 1]!, i * 13 + 1);
+        line([x0, y0], [x1, y1], 3);
+        line([x1, y0], [x0, y1], 5);
+      });
+      this.add
+        .image(x0 * TILE, y0 * TILE, 'lights')
+        .setOrigin(0)
+        .setDepth(100);
+    }
+
+    // --- NPCs
+    this.talkers = [...NPCS];
+    NPCS.forEach((n, i) => {
+      const key = `npc-${n.id}`;
+      if (n.kind === 'sign') {
+        this.canvasTexture(key, TILE, TILE, art.signpost);
+        this.add
+          .image(n.x * TILE, n.y * TILE, key)
+          .setOrigin(0)
+          .setDepth(10 + n.y);
+        return;
+      }
+      this.canvasTexture(key, art.CHAR_W, art.CHAR_H, (c) =>
+        n.kind === 'owl' ? art.owl(c) : art.character(c, art.npcLook(i * 5 + 3), 'down', 0),
+      );
+      const s = this.placeCharacter(key, n.x, n.y);
+      this.tweens.add({
+        targets: s,
+        y: s.y - 1,
+        duration: 650 + i * 40,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.inOut',
+      });
+    });
+
+    // --- the couple: greeting at the tent, or under the arch in wedding mode
+    const spots = this.hooks.weddingMode ? COUPLE_SPOTS.arch : COUPLE_SPOTS.tent;
+    (this.hooks.couple ?? []).forEach((m, i) => {
+      const spot = spots[i % spots.length]!;
+      const key = `couple-${m.slot}`;
+      const outfit: art.Outfit = this.hooks.weddingMode ? { wedding: m.weddingOutfit } : {};
+      this.canvasTexture(key, art.CHAR_W, art.CHAR_H, (c) =>
+        art.character(c, m.look, 'down', 0, outfit),
+      );
+      const s = this.placeCharacter(key, spot.x, spot.y);
+      this.tweens.add({
+        targets: s,
+        y: s.y - 1,
+        duration: 700 + i * 60,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.inOut',
+      });
+      this.occupied.add(`${spot.x},${spot.y}`);
+      this.talkers.push({
+        id: key,
+        name: m.name,
+        x: spot.x,
+        y: spot.y,
+        topic: 'couple',
+        color: 0,
+        kind: 'person',
+        message: m.message,
+      });
+    });
+
+    // --- player
+    for (const d of art.DIRS)
+      for (const f of [0, 1, 2])
+        this.canvasTexture(`hero-${d}-${f}`, art.CHAR_W, art.CHAR_H, (c) =>
+          art.character(c, this.hooks.look, d, f, this.hooks.outfit),
+        );
+    this.player = this.placeCharacter(`hero-${this.facing}-0`, this.pos.x, this.pos.y);
+    this.hintIcon = this.add
+      .text(0, 0, '!', {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        color: '#ffe08a',
+        stroke: '#1d1a24',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(200)
+      .setVisible(false)
+      .setResolution(4);
+
+    // --- camera
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, W, H);
+    cam.startFollow(this.player, true, 0.2, 0.2, -TILE / 2, TILE / 2);
+    cam.setRoundPixels(true);
+    const fit = () => {
+      const { width, height } = this.scale.gameSize;
+      cam.setZoom(Math.max(2, Math.floor(Math.min(width, height) / (14 * TILE))));
+    };
+    fit();
+    this.scale.on('resize', fit);
+
+    // --- keyboard
+    const kb = this.input.keyboard!;
+    this.keys = kb.addKeys('UP,DOWN,LEFT,RIGHT,W,A,S,D,SPACE,E,ENTER') as Record<
+      string,
+      Phaser.Input.Keyboard.Key
+    >;
+    kb.on('keydown-SPACE', () => this.talk());
+    kb.on('keydown-E', () => this.talk());
+    kb.on('keydown-ENTER', () => this.talk());
+    kb.removeCapture('SPACE,ENTER');
+    this.updateHint();
+  }
+
+  private faced(): Talker | null {
+    const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[this.facing];
+    return (
+      this.talkers.find((n) => n.x === this.pos.x + d[0]! && n.y === this.pos.y + d[1]!) ?? null
+    );
+  }
+
+  private nearby(): Talker | null {
+    return (
+      this.faced() ??
+      this.talkers.find((n) => Math.abs(n.x - this.pos.x) + Math.abs(n.y - this.pos.y) === 1) ??
+      null
+    );
+  }
+
+  private updateHint() {
+    const n = this.nearby();
+    if (n !== this.hinted) {
+      this.hinted = n;
+      this.hooks.onHint(n);
+    }
+    this.hintIcon.setVisible(!!n);
+    if (n)
+      this.hintIcon.setPosition(n.x * TILE + TILE / 2, n.y * TILE - (n.kind === 'sign' ? 1 : 9));
+  }
+
+  private talk() {
+    if (this.hooks.controls.locked || this.moving) return;
+    const n = this.nearby();
+    if (!n) return;
+    if (n.x < this.pos.x) this.facing = 'left';
+    else if (n.x > this.pos.x) this.facing = 'right';
+    else if (n.y < this.pos.y) this.facing = 'up';
+    else this.facing = 'down';
+    this.player.setTexture(`hero-${this.facing}-0`);
+    this.hooks.onTalk(n);
+  }
+
+  override update() {
+    const ctl = this.hooks.controls;
+    if (ctl.action) {
+      ctl.action = false;
+      this.talk();
+    }
+    if (this.moving || ctl.locked) return;
+    const k = this.keys;
+    let dx = ctl.dx;
+    let dy = ctl.dy;
+    if (k.LEFT!.isDown || k.A!.isDown) dx = -1;
+    else if (k.RIGHT!.isDown || k.D!.isDown) dx = 1;
+    else if (k.UP!.isDown || k.W!.isDown) dy = -1;
+    else if (k.DOWN!.isDown || k.S!.isDown) dy = 1;
+    if (!dx && !dy) return;
+    if (dx && dy) dy = 0;
+    this.facing = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
+    const nx = this.pos.x + dx;
+    const ny = this.pos.y + dy;
+    if (isSolid(nx, ny, this.occupied)) {
+      this.player.setTexture(`hero-${this.facing}-0`);
+      this.updateHint();
+      return;
+    }
+    this.moving = true;
+    this.frame = this.frame === 1 ? 2 : 1;
+    this.player.setTexture(`hero-${this.facing}-${this.frame}`);
+    this.pos = { x: nx, y: ny };
+    this.player.setDepth(10 + ny);
+    this.tweens.add({
+      targets: this.player,
+      x: nx * TILE,
+      y: (ny + 1) * TILE,
+      duration: STEP_MS,
+      onComplete: () => {
+        this.moving = false;
+        this.player.setTexture(`hero-${this.facing}-0`);
+        this.updateHint();
+      },
+    });
+  }
+}

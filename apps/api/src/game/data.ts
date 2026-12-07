@@ -1,0 +1,38 @@
+import { eq, isNotNull } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { avatars, gameSettings } from '@wedding/schema/db';
+import { lookSchema, WEDDING_OUTFITS } from '@wedding/schema/avatar';
+
+type Db = NodePgDatabase | Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
+
+export interface CoupleOut {
+  slot: number;
+  name: string;
+  look: unknown;
+  weddingOutfit: (typeof WEDDING_OUTFITS)[number];
+  message: string;
+  version: number;
+}
+
+/** The couple's characters that are complete and valid (bad rows are skipped, never served). */
+export async function readCouple(db: Db): Promise<CoupleOut[]> {
+  const rows = await db.select().from(avatars).where(isNotNull(avatars.coupleSlot));
+  return rows
+    .filter((r) => r.displayName && lookSchema.safeParse(r.look).success)
+    .sort((a, b) => a.coupleSlot! - b.coupleSlot!)
+    .map((r) => ({
+      slot: r.coupleSlot!,
+      name: r.displayName!,
+      look: r.look,
+      weddingOutfit: (WEDDING_OUTFITS as readonly string[]).includes(r.weddingOutfit ?? '')
+        ? (r.weddingOutfit as CoupleOut['weddingOutfit'])
+        : 'suit',
+      message: r.message ?? '',
+      version: r.version,
+    }));
+}
+
+export async function readWeddingMode(db: Db): Promise<boolean> {
+  const [row] = await db.select().from(gameSettings).where(eq(gameSettings.key, 'weddingMode'));
+  return row?.value === true;
+}

@@ -29,6 +29,13 @@
       "when": 1796625354948,
       "tag": "0003_content_item_types",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796628816170,
+      "tag": "0004_game_avatars",
+      "breakpoints": true
     }
   ]
 }
