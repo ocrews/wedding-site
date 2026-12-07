@@ -4,18 +4,23 @@
  * Rules: original art only (no book/film IP), no real coordinates or imagery in the map.
  */
 import * as Phaser from 'phaser';
-import type { Look } from './art';
-import { type ControlState, type SceneHooks, WorldScene } from './scene';
+import type { AvatarLook } from '@wedding/schema/avatar';
+import type { Outfit } from './art';
+import { type ControlState, type CoupleCharacter, type SceneHooks, WorldScene } from './scene';
 import type { Npc, Topic } from './world';
 
-export type { ControlState, Look, Npc, Topic };
+export type { AvatarLook, ControlState, CoupleCharacter, Npc, Outfit, Topic };
+export { character, CHAR_H, CHAR_W, DIRS } from './art';
 export { NPCS } from './world';
 
 export interface GameOptions {
   controls: ControlState;
   onTalk: (npc: Npc) => void;
   onHint: (npc: Npc | null) => void;
-  look?: Look | undefined;
+  look: AvatarLook;
+  outfit?: Outfit | undefined;
+  couple?: CoupleCharacter[] | undefined;
+  weddingMode?: boolean | undefined;
 }
 
 export interface GameHandle {
@@ -23,12 +28,7 @@ export interface GameHandle {
 }
 
 export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
-  const hooks: SceneHooks = {
-    controls: opts.controls,
-    onTalk: opts.onTalk,
-    onHint: opts.onHint,
-    look: opts.look,
-  };
+  const hooks: SceneHooks = { ...opts };
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,

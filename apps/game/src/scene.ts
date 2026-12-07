@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
+import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from './art';
-import { HEIGHT, isSolid, NPCS, type Npc, SPAWN, TILE, tileAt, WIDTH } from './world';
+import { COUPLE_SPOTS, HEIGHT, isSolid, NPCS, type Npc, SPAWN, TILE, tileAt, WIDTH } from './world';
 
 /** Input shared with the page's on-screen controls (touch D-pad and A button). */
 export interface ControlState {
@@ -12,19 +13,26 @@ export interface ControlState {
   locked: boolean;
 }
 
+/** The couple as characters in the world (greeting at the tent, or under the arch). */
+export interface CoupleCharacter {
+  slot: number;
+  name: string;
+  look: AvatarLook;
+  weddingOutfit: 'suit' | 'dress';
+  message: string;
+}
+
 export interface SceneHooks {
   controls: ControlState;
   onTalk: (npc: Npc) => void;
   onHint: (npc: Npc | null) => void;
-  look?: art.Look | undefined;
+  look: AvatarLook;
+  /** Wear a wedding outfit (the couple, in wedding mode). */
+  outfit?: art.Outfit | undefined;
+  couple?: CoupleCharacter[] | undefined;
+  weddingMode?: boolean | undefined;
 }
 
-const DEFAULT_LOOK: art.Look = {
-  skin: '#e0ac69',
-  hair: '#6b4423',
-  shirt: '#e0b04a',
-  pants: '#2f4a6b',
-};
 const STEP_MS = 150;
 
 const GROUND_OF: Record<string, string> = {
@@ -33,11 +41,13 @@ const GROUND_OF: Record<string, string> = {
   '=': 'path',
   ':': 'gravel',
   '#': 'road',
-  '*': 'flowers',
   t: 'tent-floor',
   d: 'tent-floor',
+  P: 'tent-floor',
+  K: 'tent-floor',
   '~': 'water',
-  W: 'tent-floor',
+  h: 'gravel',
+  r: 'gravel',
 };
 
 function groundFor(c: string, x: number): string {
@@ -45,10 +55,12 @@ function groundFor(c: string, x: number): string {
   return GROUND_OF[c] ?? (x < 38 ? 'meadow' : 'lawn');
 }
 
+type Group = { x: number; y: number; w: number; h: number; tiles: [number, number][] };
+
 /** Connected groups of the given tile characters (4-way), as bounding boxes. */
-function components(chars: string) {
+function components(chars: string): Group[] {
   const seen = new Set<string>();
-  const out: { x: number; y: number; w: number; h: number; tiles: [number, number][] }[] = [];
+  const out: Group[] = [];
   for (let y = 0; y < HEIGHT; y++)
     for (let x = 0; x < WIDTH; x++) {
       if (!chars.includes(tileAt(x, y)!) || seen.has(`${x},${y}`)) continue;
@@ -99,11 +111,14 @@ function stamp(
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;
-  const c = cv.getContext('2d')!;
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
   c.imageSmoothingEnabled = false;
   draw(c);
   ctx.drawImage(cv, x, y);
 }
+
+/** Anyone the player can talk to: fixed NPCs plus the couple. */
+type Talker = Npc & { message?: string };
 
 export class WorldScene extends Phaser.Scene {
   private hooks!: SceneHooks;
@@ -114,7 +129,9 @@ export class WorldScene extends Phaser.Scene {
   private frame = 0;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private hintIcon!: Phaser.GameObjects.Text;
-  private hinted: Npc | null = null;
+  private hinted: Talker | null = null;
+  private talkers: Talker[] = [];
+  private occupied = new Set<string>();
 
   constructor() {
     super('world');
@@ -125,56 +142,58 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private canvasTexture(key: string, w: number, h: number, draw: (c: art.Ctx) => void) {
+    if (this.textures.exists(key)) this.textures.remove(key);
     const tex = this.textures.createCanvas(key, w, h)!;
     const c = tex.getContext();
     c.imageSmoothingEnabled = false;
-    draw(c);
+    // Draw on a scratch canvas first: outline() reads pixels back.
+    stamp(c, 0, 0, w, h, draw);
     tex.refresh();
     return key;
+  }
+
+  private placeCharacter(key: string, x: number, y: number) {
+    return this.add
+      .image(x * TILE, (y + 1) * TILE, key)
+      .setOrigin(0, 1)
+      .setDepth(10 + y);
   }
 
   create() {
     const W = WIDTH * TILE;
     const H = HEIGHT * TILE;
 
-    // --- static world image: ground + buildings + trees, drawn once
+    // --- static world image: ground, buildings, props, trees (drawn once)
     this.canvasTexture('world', W, H, (ctx) => {
       for (let y = 0; y < HEIGHT; y++)
-        for (let x = 0; x < WIDTH; x++) {
-          const kind = groundFor(tileAt(x, y)!, x);
+        for (let x = 0; x < WIDTH; x++)
           stamp(ctx, x * TILE, y * TILE, TILE, TILE, (c) =>
-            art.GROUND[kind]!(c, ((x * 31 + y * 17) % 4) + 1),
+            art.GROUND[groundFor(tileAt(x, y)!, x)]!(c, ((x * 31 + y * 17) % 4) + 1),
           );
-        }
-      // road centre line
       for (let y = 0; y < H; y += 12) art.px(ctx, 62 * TILE + 15, y, art.PAL.roadLine, 2, 6);
-      for (const g of components('T'))
-        stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) =>
-          art.tree(c, g.w, g.h, g.x * 7 + g.y),
-        );
-      for (const g of components('RHD')) {
+      const each = (chars: string, draw: (c: art.Ctx, g: Group) => void) => {
+        for (const g of components(chars))
+          stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) => draw(c, g));
+      };
+      const tiles = (ch: string, draw: (c: art.Ctx) => void) => {
+        for (let y = 0; y < HEIGHT; y++)
+          for (let x = 0; x < WIDTH; x++)
+            if (tileAt(x, y) === ch) stamp(ctx, x * TILE, y * TILE, TILE, TILE, draw);
+      };
+      tiles('F', art.fence);
+      each('RD', (c, g) => {
         const door = g.tiles.find(([x, y]) => tileAt(x, y) === 'D');
-        stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) =>
-          art.hillHome(c, g.w, g.h, door ? door[0] - g.x : Math.floor(g.w / 2)),
-        );
-      }
-      for (const g of components('rB'))
-        stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) => art.barn(c, g.w, g.h));
-      for (const g of components('S'))
-        stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) => art.shed(c, g.w, g.h));
-      for (const g of components('o'))
-        stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) =>
-          art.fountain(c, g.w, g.h),
-        );
-      for (const g of components('A'))
-        stamp(ctx, g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE, (c) => art.arch(c, g.w));
-      for (const g of components('W'))
-        for (const [x, y] of g.tiles) {
-          const horizontal = tileAt(x - 1, y) === 'W' || tileAt(x + 1, y) === 'W';
-          stamp(ctx, x * TILE, y * TILE, TILE, TILE, (c) =>
-            art.tentWall(c, horizontal ? 'h' : 'v', x + y),
-          );
-        }
+        art.hillHome(c, g.w, g.h, door ? door[1] - g.y : Math.floor(g.h / 2));
+      });
+      each('r', (c, g) => art.barn(c, g.w, g.h, g.w * g.h < 20));
+      each('S', (c, g) => art.shed(c, g.w, g.h));
+      each('o', (c, g) => art.fountain(c, g.w, g.h));
+      each('A', (c, g) => art.arch(c, g.w));
+      each('K', (c, g) => art.djBooth(c, g.w));
+      tiles('h', art.hayBale);
+      tiles('b', art.barrel);
+      tiles('c', art.chair);
+      each('T', (c, g) => art.tree(c, g.w, g.h, g.x * 7 + g.y));
     });
     this.add.image(0, 0, 'world').setOrigin(0);
 
@@ -196,71 +215,124 @@ export class WorldScene extends Phaser.Scene {
       });
     }
 
-    // --- lanterns with a gentle glow
-    this.canvasTexture('lantern-on', TILE, TILE, (c) => art.lantern(c, true));
-    this.canvasTexture('lantern-off', TILE, TILE, (c) => art.lantern(c, false));
-    for (const g of components('L')) {
-      const l = this.add.image(g.x * TILE, g.y * TILE, 'lantern-on').setOrigin(0);
+    // --- tent poles + string lights (drawn above characters for a sense of height)
+    this.canvasTexture('pole', TILE, TILE, art.tentPole);
+    const poles: [number, number][] = [];
+    for (let y = 0; y < HEIGHT; y++)
+      for (let x = 0; x < WIDTH; x++) if (tileAt(x, y) === 'P') poles.push([x, y]);
+    for (const [x, y] of poles)
+      this.add
+        .image(x * TILE, y * TILE, 'pole')
+        .setOrigin(0)
+        .setDepth(10 + y);
+    if (poles.length) {
+      const xs = poles.map((p) => p[0]);
+      const ys = poles.map((p) => p[1]);
+      const x0 = Math.min(...xs);
+      const x1 = Math.max(...xs);
+      const y0 = Math.min(...ys);
+      const y1 = Math.max(...ys);
+      this.canvasTexture('lights', (x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE, (c) => {
+        const at = (p: [number, number]): [number, number] => [
+          (p[0] - x0) * TILE + 8,
+          (p[1] - y0) * TILE + 4,
+        ];
+        const line = (a: [number, number], b: [number, number], seed: number) =>
+          art.stringLights(c, ...at(a), ...at(b), seed);
+        const edge = (k: 0 | 1, v: number) =>
+          poles.filter((p) => p[k] === v).sort((a, b) => a[1 - k]! - b[1 - k]!);
+        for (const e of [edge(1, y0), edge(1, y1), edge(0, x0), edge(0, x1)])
+          for (let i = 0; i < e.length - 1; i++) line(e[i]!, e[i + 1]!, i * 13 + 1);
+        line([x0, y0], [x1, y1], 3);
+        line([x1, y0], [x0, y1], 5);
+      });
+      this.add
+        .image(x0 * TILE, y0 * TILE, 'lights')
+        .setOrigin(0)
+        .setDepth(100);
+    }
+
+    // --- NPCs
+    this.talkers = [...NPCS];
+    NPCS.forEach((n, i) => {
+      const key = `npc-${n.id}`;
+      if (n.kind === 'sign') {
+        this.canvasTexture(key, TILE, TILE, art.signpost);
+        this.add
+          .image(n.x * TILE, n.y * TILE, key)
+          .setOrigin(0)
+          .setDepth(10 + n.y);
+        return;
+      }
+      this.canvasTexture(key, art.CHAR_W, art.CHAR_H, (c) =>
+        n.kind === 'owl' ? art.owl(c) : art.character(c, art.npcLook(i * 5 + 3), 'down', 0),
+      );
+      const s = this.placeCharacter(key, n.x, n.y);
       this.tweens.add({
-        targets: l,
-        alpha: { from: 0.85, to: 1 },
-        duration: 900 + g.x * 10,
+        targets: s,
+        y: s.y - 1,
+        duration: 650 + i * 40,
         yoyo: true,
         repeat: -1,
+        ease: 'Sine.inOut',
       });
-    }
+    });
 
-    // --- characters
-    const look = this.hooks.look ?? DEFAULT_LOOK;
+    // --- the couple: greeting at the tent, or under the arch in wedding mode
+    const spots = this.hooks.weddingMode ? COUPLE_SPOTS.arch : COUPLE_SPOTS.tent;
+    (this.hooks.couple ?? []).forEach((m, i) => {
+      const spot = spots[i % spots.length]!;
+      const key = `couple-${m.slot}`;
+      const outfit: art.Outfit = this.hooks.weddingMode ? { wedding: m.weddingOutfit } : {};
+      this.canvasTexture(key, art.CHAR_W, art.CHAR_H, (c) =>
+        art.character(c, m.look, 'down', 0, outfit),
+      );
+      const s = this.placeCharacter(key, spot.x, spot.y);
+      this.tweens.add({
+        targets: s,
+        y: s.y - 1,
+        duration: 700 + i * 60,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.inOut',
+      });
+      this.occupied.add(`${spot.x},${spot.y}`);
+      this.talkers.push({
+        id: key,
+        name: m.name,
+        x: spot.x,
+        y: spot.y,
+        topic: 'couple',
+        color: 0,
+        kind: 'person',
+        message: m.message,
+      });
+    });
+
+    // --- player
     for (const d of art.DIRS)
-      for (const f of [0, 1])
-        this.canvasTexture(`hero-${d}-${f}`, TILE, TILE, (c) => art.person(c, look, d, f));
-    for (const n of NPCS) {
-      const key = `npc-${n.id}`;
-      this.canvasTexture(key, TILE, TILE, (c) => {
-        if (n.kind === 'sign') art.signpost(c);
-        else if (n.kind === 'owl') art.owl(c, 0);
-        else
-          art.person(
-            c,
-            { skin: '#c68642', hair: '#2b1d14', shirt: art.hex(n.color), pants: '#3a3145' },
-            'down',
-            0,
-          );
-      });
-      const s = this.add.image(n.x * TILE, n.y * TILE, key).setOrigin(0);
-      if (n.kind !== 'sign')
-        this.tweens.add({
-          targets: s,
-          y: s.y - 1,
-          duration: 600,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.inOut',
-        });
-    }
-
-    this.player = this.add
-      .image(this.pos.x * TILE, this.pos.y * TILE, `hero-${this.facing}-0`)
-      .setOrigin(0)
-      .setDepth(5);
+      for (const f of [0, 1, 2])
+        this.canvasTexture(`hero-${d}-${f}`, art.CHAR_W, art.CHAR_H, (c) =>
+          art.character(c, this.hooks.look, d, f, this.hooks.outfit),
+        );
+    this.player = this.placeCharacter(`hero-${this.facing}-0`, this.pos.x, this.pos.y);
     this.hintIcon = this.add
       .text(0, 0, '!', {
         fontFamily: 'monospace',
         fontSize: '12px',
-        color: '#f6d27a',
-        stroke: '#1b1622',
+        color: '#ffe08a',
+        stroke: '#1d1a24',
         strokeThickness: 3,
       })
       .setOrigin(0.5, 1)
-      .setDepth(10)
+      .setDepth(200)
       .setVisible(false)
       .setResolution(4);
 
     // --- camera
     const cam = this.cameras.main;
     cam.setBounds(0, 0, W, H);
-    cam.startFollow(this.player, true, 0.2, 0.2, -TILE / 2, -TILE / 2);
+    cam.startFollow(this.player, true, 0.2, 0.2, -TILE / 2, TILE / 2);
     cam.setRoundPixels(true);
     const fit = () => {
       const { width, height } = this.scale.gameSize;
@@ -278,20 +350,21 @@ export class WorldScene extends Phaser.Scene {
     kb.on('keydown-SPACE', () => this.talk());
     kb.on('keydown-E', () => this.talk());
     kb.on('keydown-ENTER', () => this.talk());
-    // Let the page keep keyboard focus for dialogs etc.
     kb.removeCapture('SPACE,ENTER');
     this.updateHint();
   }
 
-  private faced(): Npc | null {
+  private faced(): Talker | null {
     const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[this.facing];
-    return NPCS.find((n) => n.x === this.pos.x + d[0]! && n.y === this.pos.y + d[1]!) ?? null;
+    return (
+      this.talkers.find((n) => n.x === this.pos.x + d[0]! && n.y === this.pos.y + d[1]!) ?? null
+    );
   }
 
-  private nearby(): Npc | null {
+  private nearby(): Talker | null {
     return (
       this.faced() ??
-      NPCS.find((n) => Math.abs(n.x - this.pos.x) + Math.abs(n.y - this.pos.y) === 1) ??
+      this.talkers.find((n) => Math.abs(n.x - this.pos.x) + Math.abs(n.y - this.pos.y) === 1) ??
       null
     );
   }
@@ -303,14 +376,14 @@ export class WorldScene extends Phaser.Scene {
       this.hooks.onHint(n);
     }
     this.hintIcon.setVisible(!!n);
-    if (n) this.hintIcon.setPosition(n.x * TILE + TILE / 2, n.y * TILE - 1);
+    if (n)
+      this.hintIcon.setPosition(n.x * TILE + TILE / 2, n.y * TILE - (n.kind === 'sign' ? 1 : 9));
   }
 
   private talk() {
     if (this.hooks.controls.locked || this.moving) return;
     const n = this.nearby();
     if (!n) return;
-    // Turn to face whoever we're talking to.
     if (n.x < this.pos.x) this.facing = 'left';
     else if (n.x > this.pos.x) this.facing = 'right';
     else if (n.y < this.pos.y) this.facing = 'up';
@@ -338,19 +411,20 @@ export class WorldScene extends Phaser.Scene {
     this.facing = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
     const nx = this.pos.x + dx;
     const ny = this.pos.y + dy;
-    if (isSolid(nx, ny)) {
+    if (isSolid(nx, ny, this.occupied)) {
       this.player.setTexture(`hero-${this.facing}-0`);
       this.updateHint();
       return;
     }
     this.moving = true;
-    this.frame = 1 - this.frame;
+    this.frame = this.frame === 1 ? 2 : 1;
     this.player.setTexture(`hero-${this.facing}-${this.frame}`);
     this.pos = { x: nx, y: ny };
+    this.player.setDepth(10 + ny);
     this.tweens.add({
       targets: this.player,
       x: nx * TILE,
-      y: ny * TILE,
+      y: (ny + 1) * TILE,
       duration: STEP_MS,
       onComplete: () => {
         this.moving = false;

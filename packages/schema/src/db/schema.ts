@@ -235,3 +235,41 @@ export const idempotencyKeys = pgTable(
     index('idempotency_keys_created_idx').on(t.createdAt),
   ],
 );
+
+// ---------------------------------------------------------------- game (ADR-0009)
+
+/**
+ * Game characters. A guest's character (guest_id) or one of the couple's (couple_slot 1|2).
+ * `look` is validated by lookSchema in src/avatar.ts.
+ */
+export const avatars = pgTable(
+  'avatars',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    guestId: uuid('guest_id').references(() => guests.id, { onDelete: 'cascade' }),
+    coupleSlot: smallint('couple_slot'),
+    /** Couple only: display name and wedding outfit; guests use their guest name. */
+    displayName: text('display_name'),
+    weddingOutfit: text('wedding_outfit'),
+    look: jsonb('look').notNull(),
+    /** Couple: welcome message. Guests (G3): congrats message, shown after admin approval. */
+    message: text('message'),
+    version: version(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    uniqueIndex('avatars_guest_key').on(t.guestId),
+    uniqueIndex('avatars_couple_slot_key').on(t.coupleSlot),
+    check('avatars_owner', sql`(${t.guestId} is null) <> (${t.coupleSlot} is null)`),
+    check('avatars_couple_slot_range', sql`${t.coupleSlot} is null or ${t.coupleSlot} in (1, 2)`),
+    check('avatars_message_length', sql`${t.message} is null or length(${t.message}) <= 280`),
+  ],
+);
+
+/** Small key/value settings for the game (e.g. wedding mode). */
+export const gameSettings = pgTable('game_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedAt: updated(),
+});

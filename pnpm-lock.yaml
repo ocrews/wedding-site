@@ -97,6 +97,9 @@ importers:
 
   apps/game:
     dependencies:
+      '@wedding/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       phaser:
         specifier: 3.90.0
         version: 3.90.0

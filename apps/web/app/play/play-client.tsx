@@ -2,19 +2,196 @@
 
 import Link from 'next/link';
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
+import type { AvatarLook } from '@wedding/schema/avatar';
+import { CharacterCreator, Preview } from '../_game/character-creator';
 import type { ContentSection } from '../_guest/types';
 import { type Page, pagesFor } from './dialog';
 
-// Hosts the Phaser game (loaded on demand) plus DOM overlays: dialog box and touch controls.
 type Controls = { dx: number; dy: number; action: boolean; locked: boolean };
-type NpcLite = { id: string; name: string; topic: string };
+type NpcLite = { id: string; name: string; topic: string; message?: string | undefined };
 
+export interface Couple {
+  slot: number;
+  name: string;
+  look: AvatarLook;
+  weddingOutfit: 'suit' | 'dress';
+  message: string;
+}
+export interface Player {
+  id: string;
+  name: string;
+  look: AvatarLook | null;
+  coupleSlot?: number;
+  weddingOutfit?: 'suit' | 'dress';
+}
+
+/**
+ * Who's playing? → (make a character) → play. Guests pick a household member; the couple plays
+ * as themselves from admin.
+ */
 export function PlayClient({
+  mode,
   greeting,
   sections,
+  players: initialPlayers,
+  couple,
+  weddingMode,
+}: {
+  mode: 'guest' | 'couple';
+  greeting: string;
+  sections: ContentSection[];
+  players: Player[];
+  couple: Couple[];
+  weddingMode: boolean;
+}) {
+  const [players, setPlayers] = useState(initialPlayers);
+  const [stage, setStage] = useState<
+    { kind: 'pick' } | { kind: 'create' | 'play'; player: Player }
+  >(() =>
+    initialPlayers.length === 1 && initialPlayers[0]!.look
+      ? { kind: 'play', player: initialPlayers[0]! }
+      : { kind: 'pick' },
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (stage.kind === 'play' && stage.player.look) {
+    const p = stage.player;
+    return (
+      <GameView
+        greeting={greeting}
+        sections={sections}
+        look={p.look!}
+        outfit={p.coupleSlot && weddingMode ? { wedding: p.weddingOutfit ?? 'suit' } : undefined}
+        couple={couple.filter((c) => c.slot !== p.coupleSlot)}
+        weddingMode={weddingMode}
+        onExit={players.length > 1 ? () => setStage({ kind: 'pick' }) : undefined}
+      />
+    );
+  }
+
+  const shell = (children: React.ReactNode) => (
+    <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center gap-6 px-4 py-10 text-center">
+      <Link href="/" className="self-start text-sm text-muted underline">
+        ← Back to site
+      </Link>
+      {children}
+    </main>
+  );
+
+  if (stage.kind === 'create') {
+    const p = stage.player;
+    return shell(
+      <>
+        <h1 className="font-display text-3xl">Make {p.name}’s character</h1>
+        {error && <p className="text-sm text-rave">{error}</p>}
+        <CharacterCreator
+          initial={p.look}
+          busy={busy}
+          saveLabel="Save and play"
+          onSave={async (look) => {
+            setBusy(true);
+            setError(null);
+            try {
+              const res = await fetch(`/api/guest/avatars/${p.id}`, {
+                method: 'PUT',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ look }),
+              });
+              if (!res.ok) throw new Error();
+              const next = { ...p, look };
+              setPlayers((ps) => ps.map((x) => (x.id === p.id ? next : x)));
+              setStage({ kind: 'play', player: next });
+            } catch {
+              setError('That didn’t save. Try again in a minute.');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+        <button className="text-sm text-muted underline" onClick={() => setStage({ kind: 'pick' })}>
+          Back
+        </button>
+      </>,
+    );
+  }
+
+  return shell(
+    <>
+      <h1 className="font-display text-3xl">Who’s playing?</h1>
+      {mode === 'couple' && players.length === 0 && (
+        <p className="text-muted">
+          Make your characters first in{' '}
+          <Link className="underline" href="/admin">
+            Admin → Game
+          </Link>
+          .
+        </p>
+      )}
+      <ul className="flex w-full flex-col gap-3">
+        {players.map((p) => (
+          <li
+            key={p.id}
+            className="flex items-center gap-4 rounded-2xl border border-line bg-surface p-3 text-left"
+          >
+            <div className="flex h-[72px] w-12 items-center justify-center">
+              {p.look ? (
+                <Preview look={p.look} scale={3} dirs={['down']} />
+              ) : (
+                <span className="text-3xl text-muted">?</span>
+              )}
+            </div>
+            <div className="flex-1">
+              <div className="font-display text-xl">{p.name}</div>
+              {!p.look && <div className="text-xs text-muted">No character yet</div>}
+            </div>
+            <div className="flex flex-col gap-1">
+              {p.look && (
+                <button
+                  className="rounded-full bg-accent px-4 py-1.5 text-sm text-surface"
+                  onClick={() => setStage({ kind: 'play', player: p })}
+                >
+                  Play
+                </button>
+              )}
+              {mode === 'guest' && (
+                <button
+                  className="rounded-full border border-accent px-4 py-1.5 text-sm"
+                  onClick={() => setStage({ kind: 'create', player: p })}
+                >
+                  {p.look ? 'Change look' : 'Make character'}
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {mode === 'guest' && (
+        <p className="text-xs text-muted">
+          Bringing someone extra? Add them in your RSVP first, then they can play too.
+        </p>
+      )}
+    </>,
+  );
+}
+
+/** The Phaser game (loaded on demand) plus DOM overlays: dialog box and touch controls. */
+function GameView({
+  greeting,
+  sections,
+  look,
+  outfit,
+  couple,
+  weddingMode,
+  onExit,
 }: {
   greeting: string;
   sections: ContentSection[];
+  look: AvatarLook;
+  outfit: { wedding: 'suit' | 'dress' } | undefined;
+  couple: Couple[];
+  weddingMode: boolean;
+  onExit: (() => void) | undefined;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const controls = useRef<Controls>({ dx: 0, dy: 0, action: false, locked: false });
@@ -23,12 +200,13 @@ export function PlayClient({
   const [hint, setHint] = useState<NpcLite | null>(null);
   const [dialog, setDialog] = useState<{ npc: NpcLite; pages: Page[]; i: number } | null>(null);
   const ctx = useRef({ greeting, sections });
+  const world = useRef({ look, outfit, couple, weddingMode });
 
   const openDialog = useCallback((npc: NpcLite) => {
     controls.current.locked = true;
     setDialog({
       npc,
-      pages: pagesFor(npc.topic, ctx.current.sections, ctx.current.greeting),
+      pages: pagesFor(npc.topic, ctx.current.sections, ctx.current.greeting, npc),
       i: 0,
     });
   }, []);
@@ -49,6 +227,7 @@ export function PlayClient({
           controls: controls.current,
           onTalk: (n) => openDialog(n),
           onHint: (n) => setHint(n),
+          ...world.current,
         });
         setLoading(false);
       })
@@ -86,9 +265,16 @@ export function PlayClient({
       <div ref={host} className="absolute inset-0" aria-label="Game" />
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-3">
-        <Link href="/" className="pointer-events-auto rounded-full bg-surface/90 px-4 py-2 text-sm">
-          ← Back to site
-        </Link>
+        <span className="pointer-events-auto flex gap-2">
+          <Link href="/" className="rounded-full bg-surface/90 px-4 py-2 text-sm">
+            ← Back to site
+          </Link>
+          {onExit && (
+            <button className="rounded-full bg-surface/90 px-4 py-2 text-sm" onClick={onExit}>
+              Switch player
+            </button>
+          )}
+        </span>
         {hint && !dialog && (
           <span className="rounded-full bg-surface/90 px-3 py-1 text-xs text-accent">
             Talk to {hint.name}

@@ -9,7 +9,12 @@ export interface Page {
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
 
-export function pagesFor(topic: string, sections: ContentSection[], greeting: string): Page[] {
+export function pagesFor(
+  topic: string,
+  sections: ContentSection[],
+  greeting: string,
+  npc?: { name: string; message?: string | undefined },
+): Page[] {
   const items = (key: string, type?: string) =>
     (sections.find((x) => x.key === key)?.items ?? []).filter((i) => !type || i.type === type);
   const chunk = <T>(xs: T[], n: number) =>
@@ -83,6 +88,10 @@ export function pagesFor(topic: string, sections: ContentSection[], greeting: st
         { lines: ['Hoo! Wise owl here. Ask me anything…'] },
         ...qs.map((q) => ({ title: s(q.body.question), lines: [s(q.body.answer)] })),
       ];
+    }
+    case 'couple': {
+      const msg = npc?.message?.trim();
+      return [{ lines: [msg || `So glad you're here, ${greeting}!`] }];
     }
     case 'rsvp':
       return [

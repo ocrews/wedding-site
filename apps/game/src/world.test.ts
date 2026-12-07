@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEIGHT, isSolid, MAP, NPCS, SPAWN, TILES, WIDTH } from './world';
+import { COUPLE_SPOTS, HEIGHT, isSolid, MAP, NPCS, SPAWN, TILES, WIDTH } from './world';
 
 /** Every tile reachable on foot from the spawn point (4-way). */
 function reachable() {
@@ -51,7 +51,16 @@ describe('world map', () => {
 
   it('the dance floor and the ceremony clearing are reachable', () => {
     const r = reachable();
-    expect(r.has('21,16')).toBe(true);
-    expect(r.has('14,32')).toBe(true);
+    expect(r.has('20,16')).toBe(true); // dance floor
+    expect(r.has('14,32')).toBe(true); // ceremony aisle
+    expect(r.has('57,18')).toBe(true); // in front of the house door (east side)
+  });
+
+  it('couple spots are open and reachable', () => {
+    const r = reachable();
+    for (const p of [...COUPLE_SPOTS.tent, ...COUPLE_SPOTS.arch]) {
+      expect(isSolid(p.x, p.y)).toBe(false);
+      expect(r.has(`${p.x},${p.y}`)).toBe(true);
+    }
   });
 });

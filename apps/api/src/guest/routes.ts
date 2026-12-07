@@ -7,6 +7,7 @@ import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import {
   auditLog,
+  avatars,
   guests,
   households,
   idempotencyKeys,
@@ -14,6 +15,8 @@ import {
   songRequests,
 } from '@wedding/schema/db';
 import { readContent } from '../admin/content.js';
+import { lookSchema } from '@wedding/schema/avatar';
+import { readCouple, readWeddingMode } from '../game/data.js';
 import type { KvStore } from '../admin/store.js';
 import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
 
@@ -295,6 +298,60 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
           items: sec.items.map(({ version: _v, ...i }) => i),
         })),
       })),
+    );
+
+    // The game: who in this household can play (and their saved looks), the couple, wedding mode.
+    scope.get(
+      '/guest/game',
+      authed(async (s) => {
+        const people = await db
+          .select({
+            guestId: guests.id,
+            firstName: guests.firstName,
+            kind: guests.kind,
+            look: avatars.look,
+          })
+          .from(guests)
+          .leftJoin(avatars, eq(avatars.guestId, guests.id))
+          .where(eq(guests.householdId, s.householdId))
+          .orderBy(asc(guests.sortOrder), asc(guests.createdAt));
+        const couple = (await readCouple(db)).map(({ version: _v, ...c }) => c);
+        return {
+          guests: people.map((p) => ({
+            ...p,
+            look: p.look && lookSchema.safeParse(p.look).success ? p.look : null,
+          })),
+          couple,
+          weddingMode: await readWeddingMode(db),
+        };
+      }),
+    );
+
+    scope.put(
+      '/guest/avatars/:guestId',
+      authed(async (s, req, reply) => {
+        const id = z.object({ guestId: z.uuid() }).safeParse(req.params);
+        const body = z.object({ look: lookSchema }).safeParse(req.body);
+        if (!id.success || !body.success) throw new HttpError(400, { error: 'invalid_request' });
+        const [g] = await db
+          .select({ id: guests.id })
+          .from(guests)
+          .where(and(eq(guests.id, id.data.guestId), eq(guests.householdId, s.householdId)));
+        if (!g) throw new HttpError(404, { error: 'not_found' });
+        await db
+          .insert(avatars)
+          .values({ guestId: g.id, look: body.data.look })
+          .onConflictDoUpdate({
+            target: avatars.guestId,
+            targetWhere: sql`${avatars.guestId} is not null`,
+            set: {
+              look: body.data.look,
+              version: sql`${avatars.version} + 1`,
+              updatedAt: new Date(),
+            },
+          });
+        return reply.code(200).send({ ok: true });
+      }),
     );
 
     scope.post(

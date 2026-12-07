@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { ContentAdmin } from './content-admin';
+import { GameAdmin } from './game-admin';
 import { GuestAdmin } from './guest-admin';
 
 const TABS = [
   { key: 'guests', label: 'Guests' },
   { key: 'content', label: 'Content' },
+  { key: 'game', label: 'Game' },
 ] as const;
 
 export function AdminTabs() {
@@ -26,7 +28,7 @@ export function AdminTabs() {
           </button>
         ))}
       </div>
-      {tab === 'guests' ? <GuestAdmin /> : <ContentAdmin />}
+      {tab === 'guests' ? <GuestAdmin /> : tab === 'content' ? <ContentAdmin /> : <GameAdmin />}
     </div>
   );
 }
