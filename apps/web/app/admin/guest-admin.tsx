@@ -1,6 +1,7 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { CopyButton } from './copy-button';
 
 // Admin guest list: import, add/edit households, codes, slips. Talks to /api/admin/* (same
 // origin, session cookie). Codes are only fetched on an explicit "Show code".
@@ -384,7 +385,9 @@ function HouseholdCard({
             >
               {code ? `Code: ${code}` : 'Show code'}
             </button>
-          ) : (
+          ) : null}
+          {code && <CopyButton text={code} className={quiet} label="Copy code" />}
+          {h.hasCode ? null : (
             <button
               className={quiet}
               onClick={() =>
@@ -538,6 +541,7 @@ function TestHousehold({ run }: { run: (fn: () => Promise<unknown>) => Promise<v
       {code && (
         <span className="text-sm">
           Code: <span className="font-mono text-accent">{code}</span>{' '}
+          <CopyButton text={code} className="rounded-full border border-line px-2 py-0.5 text-xs" />{' '}
           <span className="text-muted">
             · open the home page in another tab and enter it (not counted, never printed)
           </span>
