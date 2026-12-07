@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from './art';
 import { chip } from './audio';
+import { MeltPipeline, TRIP_MS, tripAmount } from './fx/melt';
 import { UI } from './theme';
 import {
   COUPLE_SPOTS,
@@ -175,6 +176,8 @@ export class WorldScene extends Phaser.Scene {
   private pickups = new Map<string, { p: Pickup; img: Phaser.GameObjects.Image }>();
   private progress: WorldProgress = { gnomes: [], quests: {} };
   private emoting = false;
+  private tripStart = -1;
+  private tripReduced = false;
 
   constructor() {
     super('world');
@@ -474,6 +477,42 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * The mushroom: a melting rainbow shader over the world for about a minute.
+   * Returns false without WebGL (the page then falls back to a CSS colour shift).
+   */
+  trip(reduced: boolean): boolean {
+    if (this.renderer.type !== Phaser.WEBGL) return false;
+    const cam = this.cameras.main;
+    if (!this.melt()) {
+      const r = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+      if (!r.pipelines.getPostPipeline('Melt')) r.pipelines.addPostPipeline('Melt', MeltPipeline);
+      cam.setPostPipeline('Melt');
+    }
+    this.tripStart = this.time.now;
+    this.tripReduced = reduced;
+    return true;
+  }
+
+  /** The camera's melt effect, if attached (Phaser returns an array, possibly empty). */
+  private melt(): MeltPipeline | undefined {
+    const fx = this.cameras.main.getPostPipeline('Melt');
+    return (Array.isArray(fx) ? fx[0] : fx) as MeltPipeline | undefined;
+  }
+
+  private updateTrip() {
+    if (this.tripStart < 0) return;
+    const cam = this.cameras.main;
+    const melt = this.melt();
+    const t = this.time.now - this.tripStart;
+    if (t >= TRIP_MS || !melt) {
+      cam.removePostPipeline('Melt');
+      this.tripStart = -1;
+      return;
+    }
+    melt.amount = tripAmount(t, this.tripReduced);
+  }
+
   /** A little speech-bubble emote above the player, with a hop or a spin. */
   emote(kind: Emote) {
     if (this.emoting || !this.player) return;
@@ -556,6 +595,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   override update() {
+    this.updateTrip();
     const ctl = this.hooks.controls;
     if (ctl.action) {
       ctl.action = false;

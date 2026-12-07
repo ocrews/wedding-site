@@ -7,6 +7,7 @@ import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import type { Outfit } from './art';
 import { chip } from './audio';
+import { TRIP_MS, tripAmount } from './fx/melt';
 import { PAL } from './theme';
 import type { MinigameData } from './minigames/base';
 import { MINIGAME_SCENES, sceneKey } from './minigames';
@@ -119,26 +120,24 @@ export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
     setProgress: (p) => world().setProgress(p),
     emote: (kind) => world().emote(kind),
     trip() {
+      chip.sfx('unlock');
+      if (world().trip(reduced)) return;
+      // No WebGL: a slow CSS colour drift instead.
       const canvas = parent.querySelector('canvas');
       if (!canvas) return;
       cancelAnimationFrame(tripFrame);
       const t0 = performance.now();
-      const length = 60_000;
       const tick = (now: number) => {
         const t = now - t0;
-        if (t >= length) {
+        const a = tripAmount(t, reduced);
+        if (t >= TRIP_MS) {
           canvas.style.filter = '';
           return;
         }
-        // Ease in and out; one slow loop through the hues (no flashing).
-        const env = Math.sin((Math.PI * t) / length);
-        const hue = (t / length) * 360 * (reduced ? 0.5 : 1);
-        const sat = 1 + env * (reduced ? 0.3 : 0.8);
-        canvas.style.filter = `hue-rotate(${(hue * env).toFixed(1)}deg) saturate(${sat.toFixed(2)})`;
+        canvas.style.filter = `hue-rotate(${(t / 40) % 360}deg) saturate(${(1 + a).toFixed(2)})`;
         tripFrame = requestAnimationFrame(tick);
       };
       tripFrame = requestAnimationFrame(tick);
-      chip.sfx('unlock');
     },
   };
 }
