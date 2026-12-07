@@ -1,0 +1,21 @@
+name: Install Trivy
+description: Installs a pinned Trivy release after verifying its checksum.
+inputs:
+  version:
+    default: '0.76.1'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        V: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        base="https://github.com/aquasecurity/trivy/releases/download/v${V}"
+        tarball="trivy_${V}_Linux-64bit.tar.gz"
+        cd "$RUNNER_TEMP"
+        curl -fsSLO "$base/$tarball"
+        curl -fsSL "$base/trivy_${V}_checksums.txt" | grep " $tarball\$" | sha256sum -c -
+        tar -xzf "$tarball" trivy
+        sudo install trivy /usr/local/bin/trivy
+        trivy --version
