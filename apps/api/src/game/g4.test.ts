@@ -212,7 +212,7 @@ describe.skipIf(!TEST_DATABASE_URL)(
     it('trivia: admin writes questions; guests never see answers; graded server-side, first try counts', async () => {
       const a = await household(['Sam (Fake)']);
       const gid = a.guestIds[0]!;
-      const adm = (method: 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) =>
+      const adm = (method: 'POST' | 'PUT' | 'DELETE', url: string, payload: object = {}) =>
         app.inject({ method, url, headers: w, cookies: admin, payload });
 
       expect(

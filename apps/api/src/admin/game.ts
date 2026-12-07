@@ -179,12 +179,10 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
   const idParam = z.object({ id: z.uuid() });
   const checkAnswer = (reply: FastifyReply, v: { choices: string[]; answer: number }) =>
     v.answer >= v.choices.length
-      ? reply
-          .code(400)
-          .send({
-            error: 'invalid_request',
-            message: 'The right answer must be one of the choices.',
-          })
+      ? reply.code(400).send({
+          error: 'invalid_request',
+          message: 'The right answer must be one of the choices.',
+        })
       : null;
 
   app.get('/admin/game/trivia', pre, async () => ({ questions: await listTrivia() }));
