@@ -26,5 +26,9 @@ ARG APP_VERSION=dev
 ENV NODE_ENV=production APP_VERSION=${APP_VERSION}
 WORKDIR /app
 COPY --from=build --chown=node:node /out ./
+# Runtime never uses a package manager; removing them drops their CVEs and attack surface.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 USER node
 CMD ["node", "--enable-source-maps", "dist/index.js"]

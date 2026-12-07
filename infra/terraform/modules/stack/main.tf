@@ -15,7 +15,7 @@ locals {
     { protocol = "tcp", ports = "53" },   # DNS (large responses)
     { protocol = "udp", ports = "123" },  # NTP
   ]
-  tags   = ["wedding", local.prefix]
+  tags = ["wedding", local.prefix]
   # "@" means the zone apex.
   fqdn = {
     for h in concat(var.public_hostnames, var.protected_hostnames) :
