@@ -2,6 +2,7 @@ import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { HealthResponse, ReadyResponse } from '@wedding/schema';
+import { contentRoutes } from './admin/content.js';
 import { type HouseholdDeps, householdRoutes } from './admin/households.js';
 import { type AdminDeps, adminRoutes } from './admin/routes.js';
 import { type GuestDeps, guestRoutes } from './guest/routes.js';
@@ -67,6 +68,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
           ...(admin.rateLimitRedis ? { redis: admin.rateLimitRedis } : {}),
         });
         householdRoutes(scope, households);
+        contentRoutes(scope, households.db);
       });
     }
   }

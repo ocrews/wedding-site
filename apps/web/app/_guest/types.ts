@@ -27,3 +27,14 @@ export interface Household {
   extras: ExtraGuest[];
   songs: Song[];
 }
+
+export interface ContentItem {
+  id: string;
+  type: string;
+  body: Record<string, unknown>;
+}
+export interface ContentSection {
+  key: string;
+  label: string;
+  items: ContentItem[];
+}

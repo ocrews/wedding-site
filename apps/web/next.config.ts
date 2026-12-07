@@ -12,7 +12,7 @@ const config: NextConfig = {
   output: 'standalone',
   // Monorepo: trace files from the repo root so the standalone bundle includes workspace deps.
   outputFileTracingRoot: path.join(import.meta.dirname, '../../'),
-  transpilePackages: ['@wedding/ui'],
+  transpilePackages: ['@wedding/ui', '@wedding/schema'],
   poweredByHeader: false,
   // Local dev only: no Caddy in front, so forward /api/* to the api (DEV_API_PROXY=http://127.0.0.1:4000).
   async rewrites() {

@@ -320,6 +320,7 @@ function HouseholdCard({
   run: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
   const [code, setCode] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [newGuest, setNewGuest] = useState('');
   const invited = h.guests.filter((g) => g.kind === 'invited').length;
   const extrasUsed = h.guests.length - invited;
@@ -358,17 +359,45 @@ function HouseholdCard({
 
       <details className="mt-2">
         <summary className="cursor-pointer text-xs text-muted">Manage</summary>
+        {localError && (
+          <p role="alert" className="mt-2 text-xs text-rave">
+            {localError}
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap gap-2">
-          <button
-            className={quiet}
-            onClick={() =>
-              run(async () =>
-                setCode((await api<{ code: string }>(`/households/${h.id}/code`)).code),
-              )
-            }
-          >
-            {code ? `Code: ${code}` : 'Show code'}
-          </button>
+          {h.hasCode ? (
+            <button
+              className={quiet}
+              onClick={async () => {
+                setLocalError(null);
+                try {
+                  setCode((await api<{ code: string }>(`/households/${h.id}/code`)).code);
+                } catch (e) {
+                  setLocalError((e as Error).message);
+                }
+              }}
+            >
+              {code ? `Code: ${code}` : 'Show code'}
+            </button>
+          ) : (
+            <button
+              className={quiet}
+              onClick={() =>
+                run(async () =>
+                  setCode(
+                    (
+                      await api<{ code: string }>(`/households/${h.id}/code`, {
+                        method: 'POST',
+                        body: { action: 'reissue' },
+                      })
+                    ).code,
+                  ),
+                )
+              }
+            >
+              {code ? `Code: ${code}` : 'Create code'}
+            </button>
+          )}
           <a className={quiet} href={`/api/admin/slips.pdf?ids=${h.id}`}>
             Print this slip
           </a>

@@ -98,57 +98,110 @@ export async function seedFakeData(
       }
     }
 
+    // Placeholder guest info so every section renders on staging/previews. Real content is
+    // entered in prod /admin. Every value is obviously fake.
+    const F = FAKE_MARKER;
+    const content: Record<string, { type: string; body: Record<string, unknown> }[]> = {
+      schedule: [
+        {
+          type: 'event',
+          body: {
+            title: `Guests arrive ${F}`,
+            time: '3:30 PM',
+            note: 'Find a seat under the tent.',
+          },
+        },
+        { type: 'event', body: { title: `Ceremony ${F}`, time: '4:00 PM' } },
+        { type: 'event', body: { title: `Dinner ${F}`, time: '5:30 PM' } },
+        {
+          type: 'event',
+          body: { title: `Dance party ${F}`, time: '7:00 PM', note: 'Glow sticks provided.' },
+        },
+      ],
+      travel: [
+        {
+          type: 'airport',
+          body: {
+            code: 'XXX',
+            name: `Sample International ${F}`,
+            driveMinutes: 60,
+            recommended: true,
+            notes: 'Rent a car if you can.',
+          },
+        },
+        {
+          type: 'getting-around',
+          body: {
+            title: `Rental car ${F}`,
+            body: 'Rideshare is spotty out here; a rental is easiest.',
+          },
+        },
+        {
+          type: 'venue',
+          body: {
+            name: `The Hollow ${F}`,
+            address: 'Placeholder address (Fake)',
+            notes: 'Park on the grass past the gate.',
+          },
+        },
+      ],
+      stay: [
+        {
+          type: 'hotel',
+          body: {
+            name: `Mossy Lantern Inn ${F}`,
+            area: 'venue',
+            tier: 'mid',
+            distance: 'about 10 min to the venue',
+            url: 'https://example.test/hotel',
+            blockCode: 'FAKE-BLOCK',
+            blockRate: '$0/night (Fake)',
+            bookBy: '2027-04-21',
+          },
+        },
+        {
+          type: 'hotel',
+          body: {
+            name: `Runway Rest ${F}`,
+            area: 'airport',
+            tier: 'budget',
+            distance: 'free airport shuttle',
+            url: 'https://example.test/airport-hotel',
+          },
+        },
+      ],
+      faq: [
+        {
+          type: 'faq',
+          body: { question: 'What should I wear?', answer: `Placeholder answer ${F}` },
+        },
+        { type: 'faq', body: { question: 'Are kids invited?', answer: `Placeholder answer ${F}` } },
+      ],
+      registry: [
+        {
+          type: 'registry',
+          body: { label: `Sample registry ${F}`, url: 'https://example.test/registry' },
+        },
+      ],
+    };
     await tx.insert(contentSections).values(
-      ['home', 'schedule', 'travel', 'stay', 'venue', 'faq', 'registry'].map((key) => ({
+      Object.keys(content).map((key) => ({
         key,
         status: 'published' as const,
         publishedAt: new Date(),
       })),
     );
-    await tx.insert(contentItems).values([
-      {
-        sectionKey: 'travel',
-        type: 'airport',
-        body: {
-          code: 'XXX',
-          name: `Sample Intl ${FAKE_MARKER}`,
-          driveMinutesToArea: 40,
-          recommended: true,
-        },
-      },
-      {
-        sectionKey: 'stay',
-        type: 'hotel',
-        body: {
-          name: `Mossy Lantern Inn ${FAKE_MARKER}`,
-          tier: 'mid',
-          areaDistanceMiles: 12,
-          url: 'https://example.test/hotel',
-        },
-      },
-      {
-        sectionKey: 'stay',
-        type: 'roomBlock',
-        visibility: 'household',
-        body: { groupCode: 'FAKE-BLOCK', rate: '$0/night (Fake)', bookBy: '2027-04-21' },
-      },
-      {
-        sectionKey: 'venue',
-        type: 'venueLocation',
-        visibility: 'household',
-        body: {
-          name: `The Hollow ${FAKE_MARKER}`,
-          address: 'Placeholder address (Fake)',
-          lat: 0,
-          lng: 0,
-        },
-      },
-      {
-        sectionKey: 'faq',
-        type: 'faq',
-        body: { question: 'What should I wear?', answer: `Placeholder answer ${FAKE_MARKER}` },
-      },
-    ]);
+    await tx.insert(contentItems).values(
+      Object.entries(content).flatMap(([sectionKey, items]) =>
+        items.map((it, sortOrder) => ({
+          sectionKey,
+          type: it.type,
+          visibility: 'household' as const,
+          body: it.body,
+          sortOrder,
+        })),
+      ),
+    );
   });
 
   return { seeded: true, households: fake.length };
