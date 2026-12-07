@@ -9,6 +9,7 @@ import { githubOAuth } from './admin/github.js';
 import type { AdminAuthConfig, AdminSession } from './admin/routes.js';
 import { redisStore } from './admin/store.js';
 import { buildApp } from './app.js';
+import { DEV_ENC_KEY, DEV_PEPPER, codeCrypto } from './household-code/codes.js';
 import { runMigrations } from './db/migrate.js';
 import { seedFakeData } from './db/seed.js';
 
@@ -61,6 +62,9 @@ async function recordLogin(s: AdminSession, requestId: string) {
   });
 }
 
+// env.ts requires real keys on staging/production; other stacks hold only fake data.
+const codes = codeCrypto(env.CODE_PEPPER ?? DEV_PEPPER, env.CODE_ENC_KEY ?? DEV_ENC_KEY);
+
 const app = buildApp(
   {
     version: process.env.APP_VERSION ?? 'dev',
@@ -74,6 +78,7 @@ const app = buildApp(
       },
     },
     admin: { auth: adminAuth(), store: redisStore(redis), recordLogin, rateLimitRedis: redis },
+    households: { db, codes, slipBaseUrl: env.SLIP_BASE_URL ?? env.PUBLIC_ORIGIN },
   },
   { logger: { level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] } },
 );

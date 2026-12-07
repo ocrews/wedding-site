@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
+import { GuestAdmin } from './guest-admin';
 
 // Admin shell. Auth is enforced by the API (`/admin/me`); this page only renders what it says.
-// The guest list, CSV import and slip printing land here in the next PR.
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Admin' };
 
@@ -43,7 +43,9 @@ export default async function AdminPage() {
   const me = await whoAmI();
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-6 px-6 text-center">
+    <main
+      className={`mx-auto flex min-h-dvh max-w-2xl flex-col items-center gap-6 px-4 py-10 text-center ${me.ok ? '' : 'justify-center'}`}
+    >
       <h1 className="font-display text-4xl tracking-tight">Admin</h1>
 
       {me.ok ? (
@@ -52,12 +54,12 @@ export default async function AdminPage() {
             Signed in as <strong>{me.name ?? me.login}</strong>
             {me.fake ? ' (preview test admin)' : ''}.
           </p>
-          <p className="text-muted">Guest list and slips are coming next.</p>
           <form method="post" action="/api/admin/auth/logout">
-            <button type="submit" className={button}>
+            <button type="submit" className="text-sm text-muted underline">
               Sign out
             </button>
           </form>
+          <GuestAdmin />
         </>
       ) : me.mode === 'github' ? (
         <a className={button} href="/api/admin/auth/login">

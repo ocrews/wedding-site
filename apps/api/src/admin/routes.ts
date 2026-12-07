@@ -123,11 +123,15 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
     (_req, _body, done) => done(null, {}),
   );
 
-  /** Guard for every admin API route added later (PR C onward). */
+  /** Guard for every admin data route: session required; writes must be same-origin. */
   app.decorate('requireAdmin', async (req: FastifyRequest, reply: FastifyReply) => {
     noStore(reply);
     const s = await loadSession(req);
     if (!s) return reply.code(401).send({ error: 'unauthorized' });
+    // Cross-site request forgery: every admin write must come from our own pages.
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) {
+      return reply.code(403).send({ error: 'forbidden' });
+    }
     req.admin = s;
   });
 

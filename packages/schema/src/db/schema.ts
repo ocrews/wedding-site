@@ -53,6 +53,8 @@ export const households = pgTable(
   'households',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    /** Small stable number printed in the slip's corner so slips can be matched to envelopes. */
+    number: integer('number').notNull().generatedAlwaysAsIdentity(),
     /** Admin-facing name, e.g. "Smith family". */
     label: text('label').notNull(),
     /** First names printed on the slip, e.g. "Sam & Alex". */
@@ -72,7 +74,10 @@ export const households = pgTable(
   },
   (t) => [
     uniqueIndex('households_code_digest_key').on(t.codeDigest),
-    check('households_max_extra_guests_range', sql`${t.maxExtraGuests} between 0 and 5`),
+    uniqueIndex('households_number_key').on(t.number),
+    // Labels identify households on import (re-importing a list only adds new ones).
+    uniqueIndex('households_label_key').on(sql`lower(trim(${t.label}))`),
+    check('households_max_extra_guests_range', sql`${t.maxExtraGuests} between 0 and 10`),
     check('households_label_nonempty', sql`length(trim(${t.label})) > 0`),
     check('households_code_pair', sql`(${t.codeDigest} is null) = (${t.codeCiphertext} is null)`),
   ],
