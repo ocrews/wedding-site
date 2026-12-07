@@ -115,6 +115,14 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
     return auth.mode !== 'off' && req.headers.origin === auth.publicOrigin;
   }
 
+  // Sign-in/out buttons are plain HTML form POSTs (no JS needed). They carry no fields we read,
+  // so accept the form content type and discard the body (capped at 1 KB).
+  app.addContentTypeParser(
+    'application/x-www-form-urlencoded',
+    { parseAs: 'string', bodyLimit: 1024 },
+    (_req, _body, done) => done(null, {}),
+  );
+
   /** Guard for every admin API route added later (PR C onward). */
   app.decorate('requireAdmin', async (req: FastifyRequest, reply: FastifyReply) => {
     noStore(reply);

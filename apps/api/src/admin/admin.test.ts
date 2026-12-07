@@ -35,6 +35,9 @@ function setup(auth: AdminAuthConfig) {
   return { app, store, logins };
 }
 
+/** What a browser sends when an HTML <form method="post"> button is tapped. */
+const form = { 'content-type': 'application/x-www-form-urlencoded' };
+
 const cookieFrom = (res: { cookies: { name: string; value: string }[] }, name: string) =>
   res.cookies.find((c) => c.name === name)?.value;
 
@@ -161,14 +164,16 @@ describe('admin auth: github', () => {
       method: 'POST',
       url: '/admin/auth/logout',
       cookies,
-      headers: { origin: 'https://evil.test' },
+      headers: { ...form, origin: 'https://evil.test' },
+      payload: '',
     });
     expect(cross.statusCode).toBe(403);
     const out = await app.inject({
       method: 'POST',
       url: '/admin/auth/logout',
       cookies,
-      headers: { origin: ORIGIN },
+      headers: { ...form, origin: ORIGIN },
+      payload: '',
     });
     expect(out.statusCode).toBe(303);
     expect((await app.inject({ method: 'GET', url: '/admin/me', cookies })).statusCode).toBe(401);
@@ -206,7 +211,8 @@ describe('admin auth: fake (previews only)', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/admin/auth/fake-login',
-      headers: { origin: 'https://pr-1.example.test' },
+      headers: { ...form, origin: 'https://pr-1.example.test' },
+      payload: '',
     });
     expect(res.statusCode).toBe(303);
     const me = await app.inject({
