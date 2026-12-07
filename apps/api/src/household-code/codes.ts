@@ -170,6 +170,9 @@ export interface CodeCrypto {
   decrypt(blob: Buffer, householdId: string): string;
 }
 
+/** Full 128-bit GCM tag, pinned so a truncated tag can never verify. */
+const TAG_LEN = 16;
+
 const derive = (secret: string, purpose: string) =>
   Buffer.from(hkdfSync('sha256', secret, 'wedding-household-codes', purpose, 32));
 
@@ -184,16 +187,18 @@ export function codeCrypto(pepper: string, encKey: string): CodeCrypto {
     digest: (code) => createHmac('sha256', macKey).update(normalizeCode(code)).digest(),
     encrypt(code, householdId) {
       const iv = randomBytes(12);
-      const c = createCipheriv('aes-256-gcm', aesKey, iv);
+      const c = createCipheriv('aes-256-gcm', aesKey, iv, { authTagLength: TAG_LEN });
       c.setAAD(Buffer.from(householdId));
       const ct = Buffer.concat([c.update(code, 'utf8'), c.final()]);
       return Buffer.concat([iv, c.getAuthTag(), ct]);
     },
     decrypt(blob, householdId) {
-      const d = createDecipheriv('aes-256-gcm', aesKey, blob.subarray(0, 12));
+      const d = createDecipheriv('aes-256-gcm', aesKey, blob.subarray(0, 12), {
+        authTagLength: TAG_LEN,
+      });
       d.setAAD(Buffer.from(householdId));
-      d.setAuthTag(blob.subarray(12, 28));
-      return Buffer.concat([d.update(blob.subarray(28)), d.final()]).toString('utf8');
+      d.setAuthTag(blob.subarray(12, 12 + TAG_LEN));
+      return Buffer.concat([d.update(blob.subarray(12 + TAG_LEN)), d.final()]).toString('utf8');
     },
   };
 }

@@ -62,7 +62,7 @@ export const apiEnvSchema = baseEnvSchema
         message: 'fake admin login is only allowed on local, test and pr-N stacks',
       });
     }
-    if (/^(staging|production)$/.test(env.STACK)) {
+    if (env.STACK === 'staging' || env.STACK === 'production') {
       for (const key of ['CODE_PEPPER', 'CODE_ENC_KEY'] as const) {
         if (!env[key])
           ctx.addIssue({ code: 'custom', path: [key], message: `required on ${env.STACK}` });
