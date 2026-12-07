@@ -5,6 +5,8 @@ export interface Page {
   title?: string;
   lines: string[];
   link?: { href: string; label: string };
+  /** Buttons instead of Next (the first is the main one). keepOpen: go to the next page. */
+  actions?: { label: string; run: () => void; keepOpen?: boolean }[];
 }
 
 const s = (v: unknown) => (typeof v === 'string' ? v : '');

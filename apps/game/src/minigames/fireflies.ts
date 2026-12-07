@@ -64,12 +64,14 @@ export class FirefliesScene extends Minigame {
   }
 
   private spawn() {
-    let x = 0;
-    let y = 0;
-    do {
-      x = Phaser.Math.Between(8, VW - 8);
-      y = Phaser.Math.Between(24, VH - 8);
-    } while (Phaser.Math.Distance.Between(x, y, this.hp.x, this.hp.y - 10) < 40);
+    const pick = () => ({ x: Phaser.Math.Between(8, VW - 8), y: Phaser.Math.Between(24, VH - 8) });
+    let { x, y } = pick();
+    for (
+      let i = 0;
+      i < 20 && Phaser.Math.Distance.Between(x, y, this.hp.x, this.hp.y - 10) < 40;
+      i++
+    )
+      ({ x, y } = pick());
     const glow = this.add.circle(x, y, 5, 0xffe08a, 0.25).setDepth(40);
     const dot = this.add.rectangle(x, y, 2, 2, 0xf6d84e).setDepth(41);
     const a = Math.random() * Math.PI * 2;
