@@ -28,6 +28,13 @@ const soundOn = () => {
 const sfx = (k: Parameters<typeof chip.sfx>[0]) => soundOn() && chip.sfx(k, true);
 const reducedMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Safari and every iPhone/iPad browser (they're all WebKit underneath). */
+const isWebKit = () => {
+  const ua = navigator.userAgent;
+  return (
+    /iP(hone|ad|od)/.test(ua) || (/AppleWebKit/.test(ua) && !/(Chrome|Chromium|Edg)\//.test(ua))
+  );
+};
 const typing = (e: Event) => {
   const t = e.target as HTMLElement | null;
   return !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
@@ -78,6 +85,7 @@ export function EasterEggs({ titleId }: { titleId: string }) {
   const turb = useRef<SVGFETurbulenceElement>(null);
   const disp = useRef<SVGFEDisplacementMapElement>(null);
   const rainbow = useRef<HTMLDivElement>(null);
+  const drips = useRef<HTMLDivElement>(null);
   const fireworks = useRef<HTMLCanvasElement>(null);
 
   const say = useCallback((text: string) => {
@@ -107,33 +115,71 @@ export function EasterEggs({ titleId }: { titleId: string }) {
     sfx('unlock');
     say('🍄 Whoa… the colors…');
     on('trip', TRIP_MS);
-    const reduced = reducedMotion();
+    // Reduced motion: full colours, no movement.
+    const still = reducedMotion();
+    // Safari / every iPhone browser (WebKit) handles SVG filters on page content poorly, so it
+    // gets the CSS-only melt; the SVG warp is a bonus where it works well.
+    const svgWarp = !isWebKit();
+    // Only the page's own blocks melt (not fixed buttons/overlays or the SVG defs).
+    const blocks = (Array.from(main.children) as HTMLElement[]).filter(
+      (b) => b instanceof HTMLElement && getComputedStyle(b).position !== 'fixed',
+    );
+    const reset = () => {
+      main.style.filter = '';
+      for (const b of blocks) {
+        b.style.transform = '';
+        b.style.transformOrigin = '';
+      }
+    };
     const t0 = performance.now();
     const tick = (now: number) => {
       const t = now - t0;
-      const a = tripAmount(t, reduced);
-      if (t >= TRIP_MS) {
-        main.style.filter = '';
-        main.style.transform = '';
-        return;
-      }
+      if (t >= TRIP_MS) return reset();
+      const a = tripAmount(t, false); // colour strength
+      const m = still ? 0 : a; // motion strength
       const s = t / 1000;
-      // Melt + wobble: animated turbulence displaces the page (stronger vertically, so it drips).
-      turb.current?.setAttribute(
-        'baseFrequency',
-        `${(0.004 + 0.004 * Math.sin(s * 0.3)).toFixed(4)} ${(0.012 + 0.01 * a).toFixed(4)}`,
-      );
-      turb.current?.setAttribute('seed', String(Math.floor(s * 2) % 50));
-      disp.current?.setAttribute('scale', (reduced ? 0 : a * 70).toFixed(1));
-      const hue = (s * 70 * a) % 360;
-      main.style.filter = `url(#egg-melt) hue-rotate(${hue.toFixed(0)}deg) saturate(${(1 + a * 1.2).toFixed(2)})`;
-      main.style.transform = reduced
-        ? ''
-        : `skewY(${(Math.sin(s * 0.8) * a * 2).toFixed(2)}deg) scaleY(${(1 + a * 0.04 * Math.sin(s * 0.5)).toFixed(3)})`;
-      if (rainbow.current) {
-        rainbow.current.style.opacity = (a * 0.55).toFixed(2);
-        rainbow.current.style.background = `conic-gradient(from ${((s * 25) % 360).toFixed(0)}deg at 50% 40%, #ff5f6d, #ffc371, #f9f871, #7dff8a, #45c9b6, #6a8dff, #c86dd7, #ff5f6d)`;
+      // Colours: hue cycles faster as it peaks; extra saturation.
+      const colour = `hue-rotate(${((s * 77 * a) % 360).toFixed(0)}deg) saturate(${(1 + a * 1.4).toFixed(2)})`;
+      if (svgWarp && m > 0) {
+        turb.current?.setAttribute(
+          'baseFrequency',
+          `${(0.004 + 0.004 * Math.sin(s * 0.3)).toFixed(4)} ${(0.012 + 0.01 * m).toFixed(4)}`,
+        );
+        turb.current?.setAttribute('seed', String(Math.floor(s * 2) % 50));
+        disp.current?.setAttribute('scale', (m * 70).toFixed(1));
+        main.style.filter = `url(#egg-melt) ${colour}`;
+      } else {
+        main.style.filter = colour;
       }
+      // Melt: every block of the page sags, drips lower over time, leans and wobbles on its own.
+      const drip = Math.min(1, t / 25_000);
+      blocks.forEach((b, i) => {
+        const k = 0.6 + ((i * 37) % 10) / 10; // each block melts a bit differently
+        const sag = m * (10 * k + 48 * drip * k) * (0.7 + 0.3 * Math.sin(s * 1.1 + i));
+        const lean = m * 7 * Math.sin(s * 0.7 + i * 1.3);
+        const wob = m * 9 * Math.sin(s * 1.7 + i * 0.9);
+        const tilt = m * 2.2 * Math.sin(s * 0.9 + i * 2.1);
+        const stretch = 1 + m * 0.14 * k * (0.6 + 0.4 * Math.sin(s * 0.6 + i));
+        b.style.transformOrigin = '50% 0';
+        b.style.transform = `translate(${wob.toFixed(1)}px, ${sag.toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) skewX(${lean.toFixed(2)}deg) scaleY(${stretch.toFixed(3)})`;
+      });
+      if (rainbow.current) {
+        // Multicoloured light over the page (overlay keeps text readable), slowly swirling.
+        rainbow.current.style.opacity = (a * 0.85).toFixed(2);
+        const cx = 50 + 25 * Math.sin(s * 0.4);
+        const cy = 40 + 20 * Math.cos(s * 0.33);
+        rainbow.current.style.background = `conic-gradient(from ${((s * 40) % 360).toFixed(0)}deg at ${cx.toFixed(0)}% ${cy.toFixed(0)}%, #ff5f6d, #ffc371, #f9f871, #7dff8a, #45c9b6, #6a8dff, #c86dd7, #ff5f6d)`;
+      }
+      // Rainbow drips oozing down from the top edge.
+      if (drips.current)
+        Array.from(drips.current.children).forEach((d, i) => {
+          const el = d as HTMLElement;
+          const k = 0.4 + ((i * 53) % 10) / 10;
+          const len = m * (8 + 55 * drip * k) * (0.85 + 0.15 * Math.sin(s * 1.3 + i * 2));
+          el.style.height = `${len.toFixed(1)}vh`;
+          el.style.opacity = a.toFixed(2);
+          el.style.transform = `translateX(${(m * 6 * Math.sin(s * 0.8 + i)).toFixed(1)}px)`;
+        });
       tripRaf.current = requestAnimationFrame(tick);
     };
     tripRaf.current = requestAnimationFrame(tick);
@@ -145,7 +191,7 @@ export function EasterEggs({ titleId }: { titleId: string }) {
       const main = document.querySelector('main');
       if (main) {
         main.style.filter = '';
-        main.style.transform = '';
+        for (const b of Array.from(main.children) as HTMLElement[]) b.style.transform = '';
       }
     },
     [],
@@ -346,12 +392,31 @@ export function EasterEggs({ titleId }: { titleId: string }) {
       </svg>
 
       {active.has('trip') && (
-        <div
-          ref={rainbow}
-          aria-hidden
-          className="pointer-events-none fixed inset-0 z-10 mix-blend-color"
-          style={{ opacity: 0 }}
-        />
+        <>
+          <div
+            ref={rainbow}
+            aria-hidden
+            className="pointer-events-none fixed inset-0 z-10 mix-blend-overlay"
+            style={{ opacity: 0 }}
+          />
+          <div
+            ref={drips}
+            aria-hidden
+            className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-around"
+          >
+            {DRIP_COLORS.map((c, i) => (
+              <span
+                key={i}
+                className="block w-[4vw] max-w-6 rounded-b-full mix-blend-screen"
+                style={{
+                  background: `linear-gradient(${c}, ${c}cc 70%, ${c}66)`,
+                  height: 0,
+                  opacity: 0,
+                }}
+              />
+            ))}
+          </div>
+        </>
       )}
 
       {active.has('8bit') && (
@@ -435,6 +500,21 @@ export function SiteGnome() {
     </button>
   );
 }
+
+const DRIP_COLORS = [
+  '#ff5f6d',
+  '#ffc371',
+  '#f9f871',
+  '#7dff8a',
+  '#45c9b6',
+  '#6a8dff',
+  '#c86dd7',
+  '#ff8fd0',
+  '#ffe08a',
+  '#45c9b6',
+  '#f08fb8',
+  '#7dff8a',
+];
 
 const EGG_CSS = `
 html.egg-8bit main { filter: url(#egg-posterize); text-transform: uppercase; letter-spacing: 0.04em; }
