@@ -3,39 +3,44 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHAR_H, CHAR_W, character, DIRS } from '@wedding/game/art';
 import {
-  ACCESSORIES,
   type AvatarLook,
+  BOTTOM_LABELS,
+  BOTTOM_STYLES,
+  BROW_LABELS,
+  BROWS,
+  BUILD_LABELS,
   BUILDS,
+  CHEEK_LABELS,
+  CHEEKS,
   DEFAULT_LOOK,
+  EYE_LABELS,
+  EYES,
   FACIAL_HAIR,
+  FACIAL_HAIR_LABELS,
+  FULL_TOPS,
+  GLASSES,
+  GLASSES_LABELS,
   HAIR_COLORS,
+  HAIR_LABELS,
   HAIR_STYLES,
   OUTFIT_COLORS,
   SKIN_TONES,
+  TOP_LABELS,
+  TOP_STYLES,
 } from '@wedding/schema/avatar';
-import { BASE_ACCESSORIES, UNLOCKS, type UnlockId } from '@wedding/schema/game';
+import {
+  BASE_ITEMS,
+  type ItemId,
+  ITEMS,
+  itemsIn,
+  type Slot,
+  UNLOCKS,
+  type UnlockId,
+} from '@wedding/schema/game';
 
-// Simple, recognizable character creator. Used by guests on /play and by admin for the couple.
-
-const LABELS: Record<string, string> = {
-  slim: 'Slim',
-  broad: 'Broad',
-  short: 'Short',
-  long: 'Long',
-  curly: 'Curly',
-  bun: 'Bun',
-  ponytail: 'Ponytail',
-  buzz: 'Buzz',
-  bald: 'Bald',
-  none: 'None',
-  beard: 'Beard',
-  mustache: 'Mustache',
-  glowsticks: 'Glow sticks',
-  flowercrown: 'Flower crown',
-  hat: 'Hat',
-  bowtie: 'Bow tie',
-  ...Object.fromEntries(Object.entries(UNLOCKS).map(([id, u]) => [id, u.name])),
-};
+// Character creator, in tabs (body, hair, face, outfit, gear). Used by guests on /play and by
+// admin for the couple. Every option list comes from @wedding/schema/avatar, so a new part shows
+// up here automatically once it's drawn in apps/game/src/art.ts.
 
 export function Preview({
   look,
@@ -86,9 +91,27 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 const chip = (on: boolean) =>
-  `rounded-full border px-3 py-1 text-sm ${on ? 'border-accent bg-accent text-surface' : 'border-line text-muted hover:text-text'}`;
+  `min-h-9 rounded-full border px-3 py-1 text-sm ${on ? 'border-accent bg-accent text-surface' : 'border-line text-muted hover:text-text'}`;
 const swatch = (on: boolean) =>
-  `h-8 w-8 rounded-full border-2 ${on ? 'border-accent ring-2 ring-accent/60' : 'border-line'}`;
+  `h-9 w-9 rounded-full border-2 ${on ? 'border-accent ring-2 ring-accent/60' : 'border-line'}`;
+
+const TABS = [
+  { key: 'body', label: 'Body' },
+  { key: 'hair', label: 'Hair' },
+  { key: 'face', label: 'Face' },
+  { key: 'outfit', label: 'Outfit' },
+  { key: 'gear', label: 'Gear' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
+
+const SLOT_LABELS: Record<Slot, string> = {
+  hat: 'Head',
+  face: 'Face',
+  neck: 'Neck',
+  held: 'In hand',
+};
+
+const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!;
 
 export function CharacterCreator({
   initial,
@@ -102,27 +125,30 @@ export function CharacterCreator({
   onSave: (look: AvatarLook) => void;
   saveLabel?: string;
   busy?: boolean;
-  /** Earned accessories. Omit to allow every accessory (the couple, in admin). */
+  /** Earned items. Omit to allow every item (the couple, in admin). */
   unlocked?: readonly string[];
   children?: React.ReactNode;
 }) {
-  const canWear = (a: string) =>
-    !unlocked || (BASE_ACCESSORIES as readonly string[]).includes(a) || unlocked.includes(a);
-  const [look, setLook] = useState<AvatarLook>(initial ?? DEFAULT_LOOK);
+  const canWear = (id: ItemId) => !unlocked || id in BASE_ITEMS || unlocked.includes(id);
+  const [look, setLook] = useState<AvatarLook>({ ...DEFAULT_LOOK, ...initial });
+  const [tab, setTab] = useState<Tab>('body');
   const set = <K extends keyof AvatarLook>(k: K, v: AvatarLook[K]) =>
     setLook((l) => ({ ...l, [k]: v }));
-  const options = <K extends 'build' | 'hairStyle' | 'facialHair' | 'accessory'>(
+
+  const options = <K extends keyof AvatarLook>(
     k: K,
     list: readonly AvatarLook[K][],
+    labels: Record<string, string>,
   ) =>
     list.map((v) => (
       <button
         key={String(v)}
         type="button"
+        aria-pressed={look[k] === v}
         className={chip(look[k] === v)}
         onClick={() => set(k, v)}
       >
-        {LABELS[String(v)] ?? String(v)}
+        {labels[String(v)] ?? String(v)}
       </button>
     ));
   const colors = <K extends 'skin' | 'hairColor' | 'top' | 'bottom'>(
@@ -142,46 +168,122 @@ export function CharacterCreator({
       />
     ));
 
+  const shuffle = () =>
+    setLook((l) => ({
+      ...l,
+      skin: Math.floor(Math.random() * SKIN_TONES.length),
+      hairStyle: pick(HAIR_STYLES),
+      hairColor: Math.floor(Math.random() * HAIR_COLORS.length),
+      eyes: pick(EYES),
+      brows: pick(BROWS),
+      cheeks: pick(CHEEKS),
+      topStyle: pick(TOP_STYLES),
+      top: Math.floor(Math.random() * OUTFIT_COLORS.length),
+      bottomStyle: pick(BOTTOM_STYLES),
+      bottom: Math.floor(Math.random() * OUTFIT_COLORS.length),
+    }));
+
+  const fullTop = FULL_TOPS.includes(look.topStyle);
+  const locked = (unlocked ? (Object.keys(UNLOCKS) as UnlockId[]) : []).filter((u) => !canWear(u));
+
   return (
     <div className="flex w-full flex-col gap-4 text-left">
-      <div className="flex justify-center rounded-2xl bg-bg/60 p-3">
+      <div className="flex flex-col items-center gap-2 rounded-2xl bg-bg/60 p-3">
         <Preview look={look} />
-      </div>
-      <Row label="Build">{options('build', BUILDS)}</Row>
-      <Row label="Skin">{colors('skin', SKIN_TONES, 'Skin tone')}</Row>
-      <Row label="Hair">{options('hairStyle', HAIR_STYLES)}</Row>
-      <Row label="Hair color">{colors('hairColor', HAIR_COLORS, 'Hair color')}</Row>
-      <Row label="Top">{colors('top', OUTFIT_COLORS, 'Top color')}</Row>
-      <Row label="Bottom">{colors('bottom', OUTFIT_COLORS, 'Bottom color')}</Row>
-      <Row label="Face">
-        {options('facialHair', FACIAL_HAIR)}
-        <button
-          type="button"
-          className={chip(look.glasses)}
-          onClick={() => set('glasses', !look.glasses)}
-        >
-          Glasses
+        <button type="button" className={chip(false)} onClick={shuffle}>
+          🎲 Surprise me
         </button>
-      </Row>
-      <Row label="Accessory">
-        {options(
-          'accessory',
-          ACCESSORIES.filter((a) => canWear(a)),
+      </div>
+      <div role="tablist" aria-label="Character parts" className="flex flex-wrap gap-1.5">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            className={chip(tab === t.key)}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" className="flex min-h-48 flex-col gap-4">
+        {tab === 'body' && (
+          <>
+            <Row label="Build">{options('build', BUILDS, BUILD_LABELS)}</Row>
+            <Row label="Skin">{colors('skin', SKIN_TONES, 'Skin tone')}</Row>
+          </>
         )}
-      </Row>
-      {unlocked && ACCESSORIES.some((a) => !canWear(a)) && (
-        <Row label="Earn in the game">
-          {ACCESSORIES.filter((a) => !canWear(a)).map((a) => (
-            <span
-              key={a}
-              className="rounded-full border border-dashed border-line px-3 py-1 text-xs text-muted"
-              title={UNLOCKS[a as UnlockId].how}
+        {tab === 'hair' && (
+          <>
+            <Row label="Style">{options('hairStyle', HAIR_STYLES, HAIR_LABELS)}</Row>
+            <Row label="Color">{colors('hairColor', HAIR_COLORS, 'Hair color')}</Row>
+            <Row label="Facial hair">{options('facialHair', FACIAL_HAIR, FACIAL_HAIR_LABELS)}</Row>
+          </>
+        )}
+        {tab === 'face' && (
+          <>
+            <Row label="Eyes">{options('eyes', EYES, EYE_LABELS)}</Row>
+            <Row label="Brows">{options('brows', BROWS, BROW_LABELS)}</Row>
+            <Row label="Cheeks">{options('cheeks', CHEEKS, CHEEK_LABELS)}</Row>
+            <Row label="Glasses">{options('glasses', GLASSES, GLASSES_LABELS)}</Row>
+          </>
+        )}
+        {tab === 'outfit' && (
+          <>
+            <Row label="Top">{options('topStyle', TOP_STYLES, TOP_LABELS)}</Row>
+            <Row label="Top color">{colors('top', OUTFIT_COLORS, 'Top color')}</Row>
+            {!fullTop && (
+              <Row label="Bottom">{options('bottomStyle', BOTTOM_STYLES, BOTTOM_LABELS)}</Row>
+            )}
+            <Row
+              label={
+                fullTop
+                  ? look.topStyle === 'dress'
+                    ? 'Sash color'
+                    : 'Overalls color'
+                  : 'Bottom color'
+              }
             >
-              🔒 {LABELS[a]} · {UNLOCKS[a as UnlockId].how}
-            </span>
-          ))}
-        </Row>
-      )}
+              {colors('bottom', OUTFIT_COLORS, 'Bottom color')}
+            </Row>
+          </>
+        )}
+        {tab === 'gear' && (
+          <>
+            {(['hat', 'face', 'neck', 'held'] as const).map((slot) => (
+              <Row key={slot} label={SLOT_LABELS[slot]}>
+                {(['none', ...itemsIn(slot).filter(canWear)] as AvatarLook[typeof slot][]).map(
+                  (v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={look[slot] === v}
+                      className={chip(look[slot] === v)}
+                      onClick={() => set(slot, v)}
+                    >
+                      {v === 'none' ? 'None' : ITEMS[v].name}
+                    </button>
+                  ),
+                )}
+              </Row>
+            ))}
+            {locked.length > 0 && (
+              <Row label="Earn in the game">
+                {locked.map((u) => (
+                  <span
+                    key={u}
+                    className="rounded-full border border-dashed border-line px-3 py-1 text-xs text-muted"
+                  >
+                    🔒 {UNLOCKS[u].name} · {UNLOCKS[u].how}
+                  </span>
+                ))}
+              </Row>
+            )}
+          </>
+        )}
+      </div>
       {children}
       <button
         type="button"

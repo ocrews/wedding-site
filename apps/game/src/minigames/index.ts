@@ -4,6 +4,7 @@ import { CornholeScene } from './cornhole';
 import { DanceScene } from './dance';
 import { FirefliesScene } from './fireflies';
 import { FishingScene } from './fishing';
+import { SmoresScene } from './smores';
 
 /**
  * One line per minigame scene. Keyed by the ids in @wedding/schema/game GAMES (scene: true), so
@@ -14,6 +15,7 @@ export const MINIGAME_SCENES: Record<SceneGameId, new () => Phaser.Scene> = {
   fishing: FishingScene,
   cornhole: CornholeScene,
   fireflies: FirefliesScene,
+  smores: SmoresScene,
 };
 
 export { sceneKey } from './base';

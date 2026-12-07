@@ -18,7 +18,7 @@ import {
 import { readContent } from '../admin/content.js';
 import { lookSchema } from '@wedding/schema/avatar';
 import { readCouple, readWeddingMode } from '../game/data.js';
-import { mayWear, playRoutes, readProgress } from '../game/play.js';
+import { mayWear, playRoutes, readProgress, storedLook } from '../game/play.js';
 import type { KvStore } from '../admin/store.js';
 import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
 
@@ -344,13 +344,14 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
         return {
           guests: people.map((p) => ({
             ...p,
-            look: p.look && lookSchema.safeParse(p.look).success ? p.look : null,
+            look: p.look ? storedLook(p.look) : null,
             message: p.message ?? null,
             messageStatus: p.messageStatus ?? null,
             progress: progress.get(p.guestId)!,
           })),
           others: others
-            .filter((o) => lookSchema.safeParse(o.look).success)
+            .map((o) => ({ ...o, look: storedLook(o.look) }))
+            .filter((o) => o.look)
             .map((o) => ({
               id: o.id,
               firstName: o.firstName,
@@ -374,7 +375,7 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
           .from(guests)
           .where(and(eq(guests.id, id.data.guestId), eq(guests.householdId, s.householdId)));
         if (!g) throw new HttpError(404, { error: 'not_found' });
-        if (!(await mayWear(db, g.id, body.data.look.accessory)))
+        if (!(await mayWear(db, g.id, body.data.look)))
           throw new HttpError(403, {
             error: 'locked',
             message: 'Earn that one in the game first!',

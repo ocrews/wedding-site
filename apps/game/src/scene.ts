@@ -3,7 +3,7 @@ import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from './art';
 import { chip } from './audio';
 import { MeltPipeline, TRIP_MS, tripAmount } from './fx/melt';
-import { UI } from './theme';
+import { num, PAL, UI } from './theme';
 import {
   COUPLE_SPOTS,
   GNOMES,
@@ -74,7 +74,7 @@ export interface SceneHooks {
 }
 
 const STEP_MS = 150;
-const FLAT = new Set<Npc['kind']>(['sign', 'board', 'cornhole', 'jar']);
+const FLAT = new Set<Npc['kind']>(['sign', 'board', 'cornhole', 'jar', 'bonfire']);
 
 const GROUND_OF: Record<string, string> = {
   ',': 'meadow',
@@ -240,6 +240,7 @@ export class WorldScene extends Phaser.Scene {
       tiles('h', art.hayBale);
       tiles('b', art.barrel);
       tiles('c', art.chair);
+      tiles('l', art.logBench);
       each('T', (c, g) => art.tree(c, g.w, g.h, g.x * 7 + g.y));
     });
     this.add.image(0, 0, 'world').setOrigin(0);
@@ -308,6 +309,7 @@ export class WorldScene extends Phaser.Scene {
         board: art.scoreboard,
         cornhole: art.cornholeBoard,
         jar: art.fireflyJar,
+        bonfire: art.bonfire,
       };
       const drawFlat = flat[n.kind];
       if (drawFlat) {
@@ -316,6 +318,23 @@ export class WorldScene extends Phaser.Scene {
           .image(n.x * TILE, n.y * TILE, key)
           .setOrigin(0)
           .setDepth(10 + n.y);
+        if (n.kind === 'bonfire') {
+          // Warm light that breathes slowly (a 2.4 s fade, never a flicker).
+          const glow = this.add
+            .circle(n.x * TILE + 8, n.y * TILE + 9, 22, num(PAL.flame), 0.14)
+            .setDepth(9 + n.y)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+            this.tweens.add({
+              targets: glow,
+              alpha: 0.24,
+              scale: 1.1,
+              duration: 2400,
+              yoyo: true,
+              repeat: -1,
+              ease: 'Sine.inOut',
+            });
+        }
         return;
       }
       if (n.kind === 'booth') {

@@ -3,9 +3,22 @@
  * third-party assets, no book/film IP). Style goals: warm palette, crisp dark outlines, soft
  * shadows, buildings in a slight top-down 3/4 view.
  */
-import { type AvatarLook, HAIR_COLORS, OUTFIT_COLORS, SKIN_TONES } from '@wedding/schema/avatar';
-
-import type { UnlockId } from '@wedding/schema/game';
+import {
+  type AvatarLook,
+  BOTTOM_STYLES,
+  BROWS,
+  CHEEKS,
+  DEFAULT_LOOK,
+  EYES,
+  FACIAL_HAIR,
+  GLASSES,
+  HAIR_COLORS,
+  HAIR_STYLES,
+  OUTFIT_COLORS,
+  SKIN_TONES,
+  TOP_STYLES,
+} from '@wedding/schema/avatar';
+import type { ItemId } from '@wedding/schema/game';
 import { PAL } from './theme';
 
 export { PAL };
@@ -380,13 +393,16 @@ export function signpost(c: Ctx) {
   outline(c);
 }
 
-// ------------------------------------------------------------------ characters (16×24)
+// ------------------------------------------------------------------ characters (16×22 + headroom)
+//
+// One record per part list in @wedding/schema/avatar (hair, eyes, tops, items…), so adding a part
+// is one schema entry + one drawing here; the Record types make the compiler insist.
 
 export const DIRS = ['down', 'left', 'right', 'up'] as const;
 export type Dir = (typeof DIRS)[number];
 export const CHAR_W = 16;
 export const CHAR_H = 28;
-/** Characters are drawn 6px lower than the canvas top so tall hats fit. */
+/** Characters are drawn 6px lower than the canvas top so tall hats and hair fit. */
 const Y0 = 6;
 
 export interface Outfit {
@@ -400,205 +416,615 @@ function shade(hexColor: string, f: number) {
   return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => ch(v).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** A guest or couple character, 16×24. Frame 0 = standing, 1/2 = walking. */
-export function character(c: Ctx, look: AvatarLook, dir: Dir, frame: number, outfit: Outfit = {}) {
-  c.save();
-  c.translate(0, Y0);
-  const skin: string = SKIN_TONES[look.skin] ?? SKIN_TONES[1];
-  const skinDark = shade(skin, 0.82);
-  const hair: string = HAIR_COLORS[look.hairColor] ?? HAIR_COLORS[1];
-  const hairLight = shade(hair, 1.35);
-  let top: string = OUTFIT_COLORS[look.top] ?? OUTFIT_COLORS[0];
-  let bottom: string = OUTFIT_COLORS[look.bottom] ?? OUTFIT_COLORS[2];
-  const suit = outfit.wedding === 'suit';
-  const dress = outfit.wedding === 'dress';
-  if (suit) top = bottom = PAL.suit;
-  if (dress) top = bottom = PAL.cream;
-  const broad = look.build === 'broad';
-  const bx = broad ? 3 : 4;
-  const bw = broad ? 10 : 8;
-  const side = dir === 'left' || dir === 'right';
-  const step = frame === 0 ? 0 : frame === 1 ? 1 : -1;
+/** Everything a part drawing needs to know about the pose and colours. */
+export interface Pose {
+  dir: Dir;
+  side: boolean;
+  /** Facing the viewer (down) or sideways: the face is visible. */
+  front: boolean;
+  left: boolean;
+  /** Walk cycle: -1, 0, 1. */
+  step: number;
+  /** Torso x and width (broad builds are wider). */
+  bx: number;
+  bw: number;
+  /** Where a held item goes. */
+  hx: number;
+  skin: string;
+  hair: string;
+  top: string;
+  bottom: string;
+}
+type Draw = (c: Ctx, p: Pose) => void;
 
-  // legs / skirt
-  if (dress) {
-    px(c, bx - 1, 16, bottom, bw + 2, 5);
-    px(c, bx - 1, 20, shade(bottom, 0.9), bw + 2, 1);
-  } else if (side) {
-    px(c, 6, 16, bottom, 4, 4 - Math.abs(step));
-    px(c, 6 + step, 20 - Math.abs(step), PAL.barkDark, 4, 1);
-  } else {
-    px(c, 5, 16, bottom, 3, 4 + (step > 0 ? -1 : 0));
-    px(c, 8, 16, bottom, 3, 4 + (step < 0 ? -1 : 0));
-    px(c, 5, step > 0 ? 19 : 20, PAL.barkDark, 3, 1);
-    px(c, 8, step < 0 ? 19 : 20, PAL.barkDark, 3, 1);
+// ---- body pieces
+
+function torso(c: Ctx, p: Pose, color: string) {
+  px(c, p.bx, 10, color, p.bw, 6);
+  px(c, p.bx, 10, shade(color, 1.15), p.bw, 1);
+}
+
+/** Arms: `sleeve` covers the top `rows` of 4 (0 = bare arms, 4 = long sleeves). */
+function arms(c: Ctx, p: Pose, sleeve: string, rows: number) {
+  if (p.side) {
+    const ax = p.left ? 7 + p.step : 7 - p.step;
+    px(c, ax, 11, p.skin, 2, 5);
+    px(c, ax, 11, sleeve, 2, rows);
+    return;
   }
-  // torso + arms
-  px(c, bx, 10, top, bw, 6);
-  px(c, bx, 10, shade(top, 1.15), bw, 1);
-  if (suit) {
-    px(c, 7, 10, PAL.cream, 2, 4);
-    px(c, 7, 11, PAL.red, 2, 1);
+  const ly = 11 + (p.step > 0 ? 1 : 0);
+  const ry = 11 + (p.step < 0 ? 1 : 0);
+  px(c, p.bx - 1, ly, p.skin, 1, 5);
+  px(c, p.bx - 1, ly, sleeve, 1, rows);
+  px(c, p.bx + p.bw, ry, p.skin, 1, 5);
+  px(c, p.bx + p.bw, ry, sleeve, 1, rows);
+}
+
+/** Legs: `cloth` covers the top `rows` of 4 (pants 4, shorts 2, bare 0), then shoes. */
+function legs(c: Ctx, p: Pose, cloth: string, rows: number) {
+  if (p.side) {
+    const len = 4 - Math.abs(p.step);
+    px(c, 6, 16, p.skin, 4, len);
+    px(c, 6, 16, cloth, 4, Math.min(rows, len));
+    px(c, 6 + p.step, 20 - Math.abs(p.step), PAL.barkDark, 4, 1);
+    return;
   }
-  if (side) {
-    const ax = dir === 'left' ? 7 + step : 7 - step;
-    px(c, ax, 11, shade(top, 0.85), 2, 4);
-    px(c, ax, 15, skin, 2, 1);
-  } else {
-    px(c, bx - 1, 11 + (step > 0 ? 1 : 0), shade(top, 0.85), 1, 4);
-    px(c, bx + bw, 11 + (step < 0 ? 1 : 0), shade(top, 0.85), 1, 4);
-    px(c, bx - 1, 15 + (step > 0 ? 1 : 0), skin, 1, 1);
-    px(c, bx + bw, 15 + (step < 0 ? 1 : 0), skin, 1, 1);
+  const l = 4 + (p.step > 0 ? -1 : 0);
+  const r = 4 + (p.step < 0 ? -1 : 0);
+  px(c, 5, 16, p.skin, 3, l);
+  px(c, 5, 16, cloth, 3, Math.min(rows, l));
+  px(c, 8, 16, p.skin, 3, r);
+  px(c, 8, 16, cloth, 3, Math.min(rows, r));
+  px(c, 5, p.step > 0 ? 19 : 20, PAL.barkDark, 3, 1);
+  px(c, 8, p.step < 0 ? 19 : 20, PAL.barkDark, 3, 1);
+}
+
+function skirt(c: Ctx, p: Pose, color: string, rows: number) {
+  px(c, p.bx - 1, 16, color, p.bw + 2, rows);
+  px(c, p.bx - 1, 15 + rows, shade(color, 0.85), p.bw + 2, 1);
+}
+
+// ---- outfits
+
+const BOTTOMS: Record<(typeof BOTTOM_STYLES)[number], Draw> = {
+  pants: (c, p) => legs(c, p, p.bottom, 4),
+  shorts: (c, p) => legs(c, p, p.bottom, 2),
+  skirt: (c, p) => {
+    legs(c, p, p.skin, 0);
+    skirt(c, p, p.bottom, 2);
+  },
+};
+
+/** Tops. `legs` set = the top covers the legs too (dress, overalls). `back` draws behind. */
+const TOPS: Record<(typeof TOP_STYLES)[number], { body: Draw; legs?: Draw; back?: Draw }> = {
+  tee: {
+    body: (c, p) => {
+      torso(c, p, p.top);
+      arms(c, p, shade(p.top, 0.85), 2);
+    },
+  },
+  tank: {
+    body: (c, p) => {
+      torso(c, p, p.top);
+      px(c, p.bx, 10, p.skin, p.bw, 1);
+      if (!p.side) {
+        px(c, p.bx + 1, 10, p.top, 1, 1);
+        px(c, p.bx + p.bw - 2, 10, p.top, 1, 1);
+      }
+      arms(c, p, p.skin, 0);
+    },
+  },
+  hoodie: {
+    back: (c, p) => {
+      if (p.dir === 'up') px(c, 4, 8, shade(p.top, 0.8), 8, 3);
+    },
+    body: (c, p) => {
+      torso(c, p, p.top);
+      px(c, p.bx, 10, shade(p.top, 0.78), p.bw, 1);
+      arms(c, p, shade(p.top, 0.85), 4);
+      if (p.dir === 'down') {
+        px(c, p.bx + 1, 13, shade(p.top, 0.85), p.bw - 2, 2);
+        px(c, 7, 11, PAL.cream, 1, 2);
+        px(c, 9, 11, PAL.cream, 1, 2);
+      }
+    },
+  },
+  flannel: {
+    body: (c, p) => {
+      torso(c, p, p.top);
+      const dark = shade(p.top, 0.7);
+      for (let y = 11; y < 16; y += 2) px(c, p.bx, y, dark, p.bw, 1);
+      for (let x = p.bx + 1; x < p.bx + p.bw; x += 3) px(c, x, 10, dark, 1, 6);
+      arms(c, p, shade(p.top, 0.85), 4);
+    },
+  },
+  sweater: {
+    body: (c, p) => {
+      torso(c, p, p.top);
+      px(c, p.bx, 12, shade(p.top, 1.3), p.bw, 1);
+      px(c, p.bx, 14, shade(p.top, 1.3), p.bw, 1);
+      px(c, p.bx, 15, shade(p.top, 0.8), p.bw, 1);
+      arms(c, p, shade(p.top, 0.9), 4);
+    },
+  },
+  vest: {
+    body: (c, p) => {
+      if (p.dir === 'up') torso(c, p, p.top);
+      else {
+        torso(c, p, PAL.cream);
+        if (p.side) px(c, p.left ? p.bx + 3 : p.bx, 11, p.top, p.bw - 3, 5);
+        else {
+          px(c, p.bx, 11, p.top, 3, 5);
+          px(c, p.bx + p.bw - 3, 11, p.top, 3, 5);
+          px(c, 7, 10, PAL.roof, 2, 4);
+          px(c, 7, 14, PAL.roofDark, 2, 1);
+        }
+      }
+      arms(c, p, shade(PAL.cream, 0.92), 4);
+    },
+  },
+  jacket: {
+    body: (c, p) => {
+      torso(c, p, p.top);
+      if (p.dir === 'down') {
+        px(c, 7, 10, PAL.cream, 2, 5);
+        px(c, 6, 10, shade(p.top, 0.75), 1, 3);
+        px(c, 9, 10, shade(p.top, 0.75), 1, 3);
+      }
+      arms(c, p, shade(p.top, 0.85), 4);
+    },
+  },
+  dress: {
+    body: (c, p) => {
+      torso(c, p, p.top);
+      px(c, p.bx, 15, p.bottom, p.bw, 1);
+      arms(c, p, shade(p.top, 0.9), 1);
+    },
+    legs: (c, p) => {
+      legs(c, p, p.skin, 0);
+      skirt(c, p, p.top, 4);
+    },
+  },
+  overalls: {
+    body: (c, p) => {
+      torso(c, p, p.top);
+      if (p.dir === 'up') {
+        px(c, p.bx + 1, 10, p.bottom, 1, 5);
+        px(c, p.bx + p.bw - 2, 10, p.bottom, 1, 5);
+        px(c, p.bx, 15, p.bottom, p.bw, 1);
+      } else if (p.side) px(c, p.bx + 2, 12, p.bottom, p.bw - 4, 4);
+      else {
+        px(c, p.bx + 1, 10, p.bottom, 1, 2);
+        px(c, p.bx + p.bw - 2, 10, p.bottom, 1, 2);
+        px(c, 6, 12, p.bottom, 4, 4);
+        px(c, p.bx + 1, 12, PAL.gold, 1, 1);
+        px(c, p.bx + p.bw - 2, 12, PAL.gold, 1, 1);
+      }
+      arms(c, p, shade(p.top, 0.85), 2);
+    },
+    legs: (c, p) => legs(c, p, p.bottom, 4),
+  },
+  cloak: {
+    back: (c, p) => {
+      if (p.dir !== 'up') px(c, p.bx - 1, 10, shade(p.top, 0.65), p.bw + 2, 10);
+    },
+    body: (c, p) => {
+      if (p.dir === 'up') {
+        torso(c, p, p.top);
+        arms(c, p, shade(p.top, 0.85), 4);
+        px(c, p.bx - 1, 10, p.top, p.bw + 2, 10);
+        px(c, 4, 9, shade(p.top, 0.8), 8, 2);
+        return;
+      }
+      torso(c, p, shade(p.bottom, 1.1));
+      arms(c, p, shade(p.top, 0.85), 4);
+      if (!p.side) {
+        px(c, p.bx, 10, p.top, 2, 6);
+        px(c, p.bx + p.bw - 2, 10, p.top, 2, 6);
+      }
+      px(c, 7, 10, PAL.gold, 2, 1);
+    },
+  },
+};
+
+// ---- hair
+
+type HairDraw = (
+  c: Ctx,
+  p: Pose,
+  h: (x: number, y: number, w?: number, hh?: number) => void,
+) => void;
+
+/** The shared cap of hair most styles start from. */
+const crown: HairDraw = (c, p, h) => {
+  h(4, 0, 8, 3);
+  h(5, -1, 6, 1);
+  px(c, 6, 0, shade(p.hair, 1.35), 3, 1);
+  if (p.dir === 'up') h(4, 2, 8, 6);
+  else if (p.side) h(p.left ? 9 : 4, 2, 3, 4);
+  else {
+    h(4, 2, 1, 3);
+    h(11, 2, 1, 3);
+    h(5, 2, 2, 1);
   }
-  // head
-  px(c, 4, 2, skin, 8, 7);
-  px(c, 5, 1, skin, 6, 1);
-  px(c, 4, 9, skinDark, 8, 1);
-  if (dir === 'down') {
-    px(c, 6, 5, PAL.ink, 1, 2);
-    px(c, 9, 5, PAL.ink, 1, 2);
-    px(c, 5, 7, PAL.blush, 1, 1);
-    px(c, 10, 7, PAL.blush, 1, 1);
-  } else if (side) {
-    px(c, dir === 'left' ? 5 : 10, 5, PAL.ink, 1, 2);
-  }
-  // hair
-  const h = (x: number, y: number, w = 1, hh = 1) => px(c, x, y, hair, w, hh);
-  const style = look.hairStyle;
-  if (style === 'buzz') h(4, 1, 8, 2);
-  else if (style !== 'bald') {
-    h(4, 0, 8, 3);
-    h(5, -1, 6, 1);
-    px(c, 6, 0, hairLight, 3, 1);
-    if (dir === 'up') h(4, 2, 8, 6);
-    else if (side) {
-      h(dir === 'left' ? 9 : 4, 2, 3, 4);
-    } else {
-      h(4, 2, 1, 3);
-      h(11, 2, 1, 3);
-      h(5, 2, 2, 1);
-    }
-    if (style === 'long') {
-      if (dir === 'up') h(4, 2, 8, 9);
-      else if (side) h(dir === 'left' ? 9 : 4, 2, 3, 9);
+};
+
+const HAIR: Record<(typeof HAIR_STYLES)[number], { back?: HairDraw; front: HairDraw }> = {
+  short: { front: crown },
+  sidepart: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      if (p.dir === 'down') {
+        h(5, 2, 4, 1);
+        h(9, 2, 1, 1);
+        px(c, 9, 0, shade(p.hair, 0.7), 1, 2);
+      }
+    },
+  },
+  spiky: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      for (const x of [4, 7, 10]) h(x, -2, 2, 1);
+      for (const x of [5, 8]) h(x, -3, 1, 2);
+    },
+  },
+  long: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      if (p.dir === 'up') h(4, 2, 8, 9);
+      else if (p.side) h(p.left ? 9 : 4, 2, 3, 9);
       else {
         h(3, 2, 2, 9);
         h(11, 2, 2, 9);
       }
-    }
-    if (style === 'curly') {
+    },
+  },
+  curly: {
+    front: (c, p, h) => {
+      crown(c, p, h);
       for (let x = 3; x <= 11; x += 2) h(x, -1, 2, 2);
-      if (!side && dir !== 'up') {
+      if (!p.side && p.dir !== 'up') {
         h(3, 2, 1, 5);
         h(12, 2, 1, 5);
       }
-    }
-    if (style === 'bun') {
-      ellipse(c, 8, -1, 3, 1, hair);
-      px(c, 7, -2, hairLight, 2, 1);
-    }
-    if (style === 'ponytail') {
-      if (dir === 'up') h(7, 7, 2, 6);
-      else if (side) h(dir === 'left' ? 12 : 2, 3, 2, 7);
+    },
+  },
+  afro: {
+    back: (c, p) => ellipse(c, 8, 2, 7, 5, p.hair),
+    front: (c, p, h) => {
+      h(4, -1, 8, 3);
+      px(c, 5, -2, shade(p.hair, 1.3), 2, 1);
+      px(c, 9, -3, shade(p.hair, 1.3), 2, 1);
+      if (p.dir === 'up') ellipse(c, 8, 3, 6, 5, p.hair);
+    },
+  },
+  bun: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      ellipse(c, 8, -1, 3, 1, p.hair);
+      px(c, 7, -2, shade(p.hair, 1.35), 2, 1);
+    },
+  },
+  ponytail: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      if (p.dir === 'up') h(7, 7, 2, 6);
+      else if (p.side) h(p.left ? 12 : 2, 3, 2, 7);
       else h(12, 4, 1, 4);
-    }
-  }
-  // facial hair
-  if (dir !== 'up') {
-    if (look.facialHair === 'beard') {
-      if (side) px(c, dir === 'left' ? 4 : 7, 7, hair, 5, 3);
+    },
+  },
+  pigtails: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      const bunch = (x: number) => {
+        h(x, 3, 3, 4);
+        px(c, x + 1, 3, PAL.pink, 1, 1);
+      };
+      if (p.side) bunch(p.left ? 11 : 2);
       else {
-        px(c, 5, 7, hair, 6, 3);
-        px(c, 4, 6, hair, 1, 3);
-        px(c, 11, 6, hair, 1, 3);
+        bunch(1);
+        bunch(12);
       }
-    } else if (look.facialHair === 'mustache') {
-      px(c, side ? (dir === 'left' ? 4 : 9) : 6, 7, hair, side ? 3 : 4, 1);
-    }
-  }
-  // glasses
-  if (look.glasses && dir !== 'up') {
-    if (side) px(c, dir === 'left' ? 4 : 9, 4, PAL.ink, 3, 3);
+    },
+  },
+  braids: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      const light = shade(p.hair, 1.35);
+      const braid = (x: number, y0: number, n: number) => {
+        h(x, y0, 2, n);
+        for (let y = y0 + 1; y < y0 + n; y += 2) px(c, x, y, light, 1, 1);
+        px(c, x, y0 + n, PAL.gold, 2, 1);
+      };
+      if (p.dir === 'up') {
+        braid(5, 7, 6);
+        braid(9, 7, 6);
+      } else if (p.side) braid(p.left ? 11 : 3, 4, 8);
+      else {
+        braid(2, 3, 9);
+        braid(12, 3, 9);
+      }
+    },
+  },
+  mullet: {
+    front: (c, p, h) => {
+      crown(c, p, h);
+      if (p.dir === 'up') h(4, 2, 8, 9);
+      else if (p.side) h(p.left ? 10 : 3, 4, 3, 7);
+      else {
+        h(3, 5, 1, 6);
+        h(12, 5, 1, 6);
+      }
+    },
+  },
+  mohawk: {
+    front: (c, p, h) => {
+      px(c, 4, 1, shade(p.skin, 0.85), 8, 1);
+      if (p.side) {
+        h(5, -2, 6, 3);
+        h(6, -3, 4, 1);
+      } else {
+        h(7, -3, 2, 5);
+        px(c, 7, -3, shade(p.hair, 1.35), 1, 2);
+      }
+    },
+  },
+  buzz: { front: (_c, _p, h) => h(4, 1, 8, 2) },
+  bald: {
+    front: (c, p) => {
+      if (p.dir !== 'up') px(c, 6, 2, shade(p.skin, 1.12), 2, 1);
+    },
+  },
+};
+
+// ---- face (front = 'down'; sideways shows one eye)
+
+const eyeX = (p: Pose) => (p.left ? 5 : 10);
+
+const EYE_ART: Record<(typeof EYES)[number], Draw> = {
+  dots: (c, p) => {
+    if (p.side) px(c, eyeX(p), 5, PAL.ink, 1, 2);
     else {
-      px(c, 5, 4, PAL.ink, 3, 3);
-      px(c, 8, 4, PAL.ink, 3, 3);
-      px(c, 6, 5, PAL.glass, 1, 1);
-      px(c, 9, 5, PAL.glass, 1, 1);
+      px(c, 6, 5, PAL.ink, 1, 2);
+      px(c, 9, 5, PAL.ink, 1, 2);
     }
+  },
+  happy: (c, p) => {
+    if (p.side) px(c, eyeX(p), 5, PAL.ink, 1, 1);
+    else
+      for (const x of [5, 8]) {
+        px(c, x, 6, PAL.ink, 1, 1);
+        px(c, x + 1, 5, PAL.ink, 1, 1);
+        px(c, x + 2, 6, PAL.ink, 1, 1);
+      }
+  },
+  wide: (c, p) => {
+    const eye = (x: number) => {
+      px(c, x, 5, PAL.ink, 2, 2);
+      px(c, x, 5, PAL.white, 1, 1);
+    };
+    if (p.side) eye(p.left ? 4 : 10);
+    else {
+      eye(5);
+      eye(9);
+    }
+  },
+  sleepy: (c, p) => {
+    if (p.side) px(c, eyeX(p), 6, PAL.ink, 1, 1);
+    else {
+      px(c, 5, 6, PAL.ink, 2, 1);
+      px(c, 9, 6, PAL.ink, 2, 1);
+    }
+  },
+  lashes: (c, p) => {
+    EYE_ART.dots(c, p);
+    if (p.side) px(c, p.left ? 4 : 11, 4, PAL.ink, 1, 1);
+    else {
+      px(c, 5, 4, PAL.ink, 1, 1);
+      px(c, 10, 4, PAL.ink, 1, 1);
+    }
+  },
+};
+
+const BROW_ART: Record<(typeof BROWS)[number], Draw> = {
+  none: () => {},
+  soft: (c, p) => {
+    const col = shade(p.hair, 0.9);
+    if (p.side) px(c, p.left ? 4 : 10, 3, col, 2, 1);
+    else {
+      px(c, 5, 3, col, 2, 1);
+      px(c, 9, 3, col, 2, 1);
+    }
+  },
+  bold: (c, p) => {
+    const col = shade(p.hair, 0.6);
+    if (p.side) px(c, p.left ? 4 : 9, 3, col, 3, 1);
+    else {
+      px(c, 5, 3, col, 3, 1);
+      px(c, 8, 3, col, 3, 1);
+    }
+  },
+};
+
+const CHEEK_ART: Record<(typeof CHEEKS)[number], Draw> = {
+  none: () => {},
+  blush: (c, p) => {
+    if (p.side) px(c, p.left ? 6 : 9, 7, PAL.blush, 1, 1);
+    else {
+      px(c, 5, 7, PAL.blush, 1, 1);
+      px(c, 10, 7, PAL.blush, 1, 1);
+    }
+  },
+  freckles: (c, p) => {
+    const f = shade(p.skin, 0.7);
+    if (p.side) {
+      px(c, p.left ? 6 : 9, 7, f, 1, 1);
+      px(c, p.left ? 7 : 8, 8, f, 1, 1);
+    } else
+      for (const [x, y] of [
+        [5, 7],
+        [6, 8],
+        [10, 7],
+        [9, 8],
+      ] as const)
+        px(c, x, y, f, 1, 1);
+  },
+  both: (c, p) => {
+    CHEEK_ART.blush(c, p);
+    const f = shade(p.skin, 0.7);
+    if (p.side) px(c, p.left ? 7 : 8, 8, f, 1, 1);
+    else for (const x of [4, 6, 9, 11]) px(c, x, 8, f, 1, 1);
+  },
+};
+
+const FACIAL_HAIR_ART: Record<(typeof FACIAL_HAIR)[number], Draw> = {
+  none: () => {},
+  stubble: (c, p) => {
+    c.globalAlpha = 0.45;
+    if (p.side) px(c, p.left ? 4 : 7, 7, p.hair, 5, 2);
+    else {
+      px(c, 5, 8, p.hair, 6, 1);
+      px(c, 4, 6, p.hair, 1, 3);
+      px(c, 11, 6, p.hair, 1, 3);
+    }
+    c.globalAlpha = 1;
+  },
+  mustache: (c, p) => px(c, p.side ? (p.left ? 4 : 9) : 6, 7, p.hair, p.side ? 3 : 4, 1),
+  handlebar: (c, p) => {
+    FACIAL_HAIR_ART.mustache(c, p);
+    if (p.side) px(c, p.left ? 3 : 12, 6, p.hair, 1, 1);
+    else {
+      px(c, 5, 6, p.hair, 1, 1);
+      px(c, 10, 6, p.hair, 1, 1);
+    }
+  },
+  goatee: (c, p) => {
+    FACIAL_HAIR_ART.mustache(c, p);
+    px(c, p.side ? (p.left ? 4 : 10) : 7, 8, p.hair, 2, 2);
+  },
+  beard: (c, p) => {
+    if (p.side) px(c, p.left ? 4 : 7, 7, p.hair, 5, 3);
+    else {
+      px(c, 5, 7, p.hair, 6, 3);
+      px(c, 4, 6, p.hair, 1, 3);
+      px(c, 11, 6, p.hair, 1, 3);
+    }
+  },
+};
+
+/**
+ * Glasses: a light lens behind each eye with a thin frame line above and below, so the eyes
+ * always read (front); one lens plus the arm back to the ear (side).
+ */
+const FRAME: Record<Exclude<(typeof GLASSES)[number], 'none'>, string> = {
+  classic: PAL.ink,
+  wire: PAL.wire,
+  tortoise: PAL.tortoise,
+  red: PAL.red,
+};
+function glasses(c: Ctx, p: Pose, color: string, eyes: (c: Ctx, p: Pose) => void) {
+  const lenses = p.side ? [p.left ? 4 : 9] : [5, 8];
+  for (const x of lenses) {
+    px(c, x, 5, PAL.glass, 3, 2);
+    px(c, x, 4, color, 3, 1);
+    px(c, x, 7, color, 3, 1);
   }
-  // veil, accessories
-  if (dress && dir !== 'down') px(c, 3, 0, PAL.veil, 10, 10);
-  const acc = look.accessory;
-  if (acc === 'flowercrown' || dress) {
-    for (let x = 4; x <= 11; x++)
-      px(c, x, 0, [PAL.pink, PAL.yellow, PAL.white, PAL.leafLight][x % 4]!);
-  } else if (acc === 'hat') {
+  if (p.side) px(c, p.left ? 7 : 6, 4, color, 3, 1);
+  else {
+    px(c, 4, 5, color, 1, 1);
+    px(c, 11, 5, color, 1, 1);
+  }
+  eyes(c, p);
+}
+
+// ---- items (base + earned), keyed by ITEMS in @wedding/schema/game
+
+/** One drawing per wearable item. Head items sit on the hair; held items by the right hand. */
+export const ITEM_ART: Record<ItemId, Draw> = {
+  // hats
+  hat: (c) => {
     px(c, 3, 1, PAL.barkDark, 10, 1);
     px(c, 5, -2, PAL.bark, 6, 3);
     px(c, 5, 0, PAL.gold, 6, 1);
-  } else if (acc === 'bowtie' && !suit) {
+  },
+  flowercrown: (c) => {
+    for (let x = 4; x <= 11; x++)
+      px(c, x, 0, [PAL.pink, PAL.yellow, PAL.white, PAL.leafLight][x % 4]!);
+  },
+  beanie: (c) => {
+    px(c, 4, -1, PAL.teal, 8, 3);
+    px(c, 4, 1, shade(PAL.teal, 0.75), 8, 1);
+    px(c, 7, -2, PAL.white, 2, 1);
+  },
+  cap: (c, p) => {
+    px(c, 4, -1, PAL.roof, 8, 3);
+    px(c, 6, -1, PAL.roofLight, 2, 1);
+    if (p.dir === 'down') px(c, 4, 1, PAL.roofDark, 8, 1);
+    else if (p.side) px(c, p.left ? 1 : 11, 1, PAL.roofDark, 4, 1);
+  },
+  bandana: (c, p) => {
+    px(c, 4, 0, PAL.red, 8, 2);
+    px(c, 6, 0, PAL.white, 1, 1);
+    px(c, 9, 1, PAL.white, 1, 1);
+    if (p.dir !== 'down') px(c, p.left ? 11 : 3, 1, PAL.red, 2, 2);
+  },
+  flower: (c, p) => {
+    if (p.left) return;
+    px(c, 10, -1, PAL.pink, 3, 3);
+    px(c, 11, 0, PAL.yellow, 1, 1);
+  },
+  // face
+  facepaint: (c, p) => {
+    if (p.dir === 'up') return;
+    if (p.side) {
+      px(c, p.left ? 6 : 9, 7, PAL.teal, 1, 1);
+      return;
+    }
+    px(c, 4, 7, PAL.teal, 2, 1);
+    px(c, 4, 6, PAL.magenta, 1, 1);
+    px(c, 10, 7, PAL.magenta, 2, 1);
+    px(c, 11, 6, PAL.teal, 1, 1);
+  },
+  // neck
+  bowtie: (c, p) => {
+    if (p.dir === 'up') return;
     px(c, 6, 10, PAL.roof, 4, 1);
     px(c, 7, 11, PAL.roof, 2, 1);
-  } else if (acc === 'glowsticks') {
-    const gx = side ? (dir === 'left' ? 6 : 9) : bx + bw;
-    px(c, gx + 1, 12, PAL.neon, 1, 5);
-  } else {
-    earned(c, acc, dir, side, bx + bw);
-  }
-  c.restore();
-  outline(c);
-  c.globalCompositeOperation = 'destination-over';
-  if (acc === 'glowsticks') {
-    const gx = side ? (dir === 'left' ? 6 : 9) : bx + bw;
-    px(c, gx, 13 + Y0, PAL.neonGlow, 3, 6);
-  }
-  if (acc === 'fireflyjar' || acc === 'lantern') {
-    const gx = side ? (dir === 'left' ? 5 : 8) : bx + bw - 1;
-    ellipse(c, gx + 2, 15 + Y0, 4, 4, PAL.glowWarm);
-  }
-  ellipse(c, 8, 21 + Y0, 5, 1, PAL.shadow);
-  c.globalCompositeOperation = 'source-over';
-}
-
-/** Simple NPC look derived from a seed (NPCs aren't customised). */
-export function npcLook(seed: number): AvatarLook {
-  const hairStyles = ['short', 'long', 'curly', 'bun', 'ponytail', 'buzz'] as const;
-  return {
-    build: seed % 2 ? 'broad' : 'slim',
-    skin: (seed * 3) % 6,
-    hairStyle: hairStyles[seed % hairStyles.length]!,
-    hairColor: (seed * 5) % 6,
-    top: (seed * 7) % 10,
-    bottom: 7,
-    facialHair: seed % 3 === 0 ? 'beard' : 'none',
-    glasses: seed % 4 === 1,
-    accessory: 'none',
-  };
-}
-
-export function owl(c: Ctx) {
-  ellipse(c, 8, 15, 6, 7, PAL.owl);
-  ellipse(c, 8, 17, 4, 5, PAL.owlBelly);
-  ellipse(c, 5, 11, 3, 3, PAL.white);
-  ellipse(c, 11, 11, 3, 3, PAL.white);
-  px(c, 5, 11, PAL.ink, 2, 2);
-  px(c, 11, 11, PAL.ink, 2, 2);
-  px(c, 7, 14, PAL.gold, 2, 2);
-  px(c, 3, 7, PAL.owl, 2, 3);
-  px(c, 11, 7, PAL.owl, 2, 3);
-  px(c, 6, 22, PAL.gold, 1, 1);
-  px(c, 9, 22, PAL.gold, 1, 1);
-  outline(c);
-  c.globalCompositeOperation = 'destination-over';
-  ellipse(c, 8, 23, 5, 1, PAL.shadow);
-  c.globalCompositeOperation = 'source-over';
-}
-
-/** How an earned accessory is drawn. Head items sit on the hair; held items by the right hand. */
-type Pose = { dir: Dir; side: boolean; front: boolean; hx: number };
-
-/** One drawing per earned accessory (G4), keyed by UNLOCKS in @wedding/schema/game. */
-export const EARNED: Record<UnlockId, (c: Ctx, p: Pose) => void> = {
+  },
+  scarf: (c, p) => {
+    px(c, p.bx, 9, PAL.roof, p.bw, 2);
+    px(c, p.bx, 10, PAL.roofDark, p.bw, 1);
+    if (p.dir === 'down') px(c, p.bx + 1, 11, PAL.roof, 2, 3);
+  },
+  necklace: (c, p) => {
+    if (p.dir === 'up') return;
+    if (p.side) px(c, p.left ? 6 : 8, 11, PAL.goldLight, 2, 1);
+    else {
+      px(c, 5, 10, PAL.goldLight, 1, 1);
+      px(c, 6, 11, PAL.goldLight, 4, 1);
+      px(c, 10, 10, PAL.goldLight, 1, 1);
+      px(c, 7, 12, PAL.teal, 2, 1);
+    }
+  },
+  // held
+  glowsticks: (c, { hx }) => px(c, hx + 1, 12, PAL.neon, 1, 5),
+  bouquet: (c, { hx }) => {
+    px(c, hx, 13, PAL.leafLight, 1, 4);
+    px(c, hx - 1, 11, PAL.pink, 2, 2);
+    px(c, hx + 1, 10, PAL.yellow, 2, 2);
+    px(c, hx, 12, PAL.white, 1, 1);
+  },
+  mug: (c, { hx }) => {
+    px(c, hx, 13, PAL.cream, 2, 3);
+    px(c, hx + 2, 14, PAL.cream, 1, 1);
+    px(c, hx, 13, PAL.toasted, 2, 1);
+  },
+  balloon: (c, { hx }) => {
+    ellipse(c, hx + 1, -3, 2, 3, PAL.pink);
+    px(c, hx, -4, PAL.white, 1, 1);
+    px(c, hx + 1, 1, PAL.cream, 1, 13);
+  },
+  // earned (G4)
   partyhat: (c) => {
     px(c, 7, -5, PAL.white, 2, 1);
     px(c, 7, -4, PAL.pink, 2, 1);
@@ -667,6 +1093,19 @@ export const EARNED: Record<UnlockId, (c: Ctx, p: Pose) => void> = {
     px(c, hx + 1, 14, PAL.goldLight, 1, 1);
     px(c, hx + 2, 15, PAL.yellow, 1, 1);
   },
+  roastingstick: (c, { hx, left, side }) => {
+    if (!side) {
+      // Facing the viewer: the stick points up past the shoulder.
+      for (let i = 0; i < 6; i++) px(c, hx + (i > 2 ? 1 : 0), 16 - i, PAL.bark, 1, 1);
+      px(c, hx, 8, PAL.marshmallow, 2, 2);
+      px(c, hx, 9, PAL.toasted, 2, 1);
+      return;
+    }
+    const d = left ? -1 : 1;
+    for (let i = 0; i < 5; i++) px(c, hx + i * d, 15 - i, PAL.bark, 1, 1);
+    px(c, hx + 4 * d - (left ? 1 : 0), 9, PAL.marshmallow, 2, 2);
+    px(c, hx + 4 * d - (left ? 1 : 0), 10, PAL.toasted, 2, 1);
+  },
   lantern: (c, { hx }) => {
     px(c, hx + 1, 11, PAL.ink, 1, 1);
     px(c, hx, 12, PAL.ink, 3, 1);
@@ -675,10 +1114,160 @@ export const EARNED: Record<UnlockId, (c: Ctx, p: Pose) => void> = {
   },
 };
 
-function earned(c: Ctx, acc: string, dir: Dir, side: boolean, handX: number) {
-  const draw = EARNED[acc as UnlockId];
-  if (!draw) return;
-  draw(c, { dir, side, front: dir !== 'up', hx: side ? (dir === 'left' ? 6 : 9) : handX });
+/** Soft light behind glowing items (drawn under the outline). */
+const GLOW: Partial<Record<ItemId, Draw>> = {
+  glowsticks: (c, { hx }) => px(c, hx, 13 + Y0, PAL.neonGlow, 3, 6),
+  fireflyjar: (c, { hx }) => ellipse(c, hx + 2, 15 + Y0, 4, 4, PAL.glowWarm),
+  lantern: (c, { hx }) => ellipse(c, hx + 2, 15 + Y0, 4, 4, PAL.glowWarm),
+};
+
+/** A guest or couple character. Frame 0 = standing, 1/2 = walking. */
+export function character(c: Ctx, look: AvatarLook, dir: Dir, frame: number, outfit: Outfit = {}) {
+  const L = { ...DEFAULT_LOOK, ...look };
+  const suit = outfit.wedding === 'suit';
+  const dress = outfit.wedding === 'dress';
+  const broad = L.build === 'broad';
+  const side = dir === 'left' || dir === 'right';
+  const left = dir === 'left';
+  const bx = broad ? 3 : 4;
+  const bw = broad ? 10 : 8;
+  const p: Pose = {
+    dir,
+    side,
+    front: dir !== 'up',
+    left,
+    step: frame === 0 ? 0 : frame === 1 ? 1 : -1,
+    bx,
+    bw,
+    hx: side ? (left ? 6 : 9) : bx + bw,
+    skin: SKIN_TONES[L.skin] ?? SKIN_TONES[1],
+    hair: HAIR_COLORS[L.hairColor] ?? HAIR_COLORS[1],
+    top: suit ? PAL.suit : dress ? PAL.cream : (OUTFIT_COLORS[L.top] ?? OUTFIT_COLORS[0]),
+    bottom: suit ? PAL.suit : dress ? PAL.cream : (OUTFIT_COLORS[L.bottom] ?? OUTFIT_COLORS[2]),
+  };
+  const topStyle = suit ? 'jacket' : dress ? 'dress' : L.topStyle;
+  const top = TOPS[topStyle] ?? TOPS.tee;
+  const hair = HAIR[L.hairStyle] ?? HAIR.short;
+  const h = (x: number, y: number, w = 1, hh = 1) => px(c, x, y, p.hair, w, hh);
+  // Shades / face paint replace glasses; the wedding dress has its own veil and flower crown.
+  const hat = dress ? 'flowercrown' : L.hat;
+  const neck = suit ? 'none' : L.neck;
+  const worn = [L.face, neck, L.held].filter((i): i is ItemId => i !== 'none');
+
+  c.save();
+  c.translate(0, Y0);
+  // behind the body
+  hair.back?.(c, p, h);
+  top.back?.(c, p);
+  // body
+  (top.legs ?? BOTTOMS[L.bottomStyle] ?? BOTTOMS.pants)(c, p);
+  top.body(c, p);
+  if (suit && dir === 'down') {
+    px(c, 7, 10, PAL.red, 2, 1);
+    px(c, 7, 11, PAL.red, 2, 1);
+  }
+  // head + face
+  px(c, 4, 2, p.skin, 8, 7);
+  px(c, 5, 1, p.skin, 6, 1);
+  px(c, 4, 9, shade(p.skin, 0.82), 8, 1);
+  if (p.front) {
+    CHEEK_ART[L.cheeks]?.(c, p);
+    EYE_ART[L.eyes]?.(c, p);
+    BROW_ART[L.brows]?.(c, p);
+  }
+  hair.front(c, p, h);
+  if (p.front) {
+    FACIAL_HAIR_ART[L.facialHair]?.(c, p);
+    if (L.glasses !== 'none' && L.face !== 'shades')
+      glasses(c, p, FRAME[L.glasses], EYE_ART[L.eyes] ?? EYE_ART.dots);
+  }
+  if (dress && dir !== 'down') px(c, 3, 0, PAL.veil, 10, 10);
+  for (const item of [neck, L.face]) if (item !== 'none') ITEM_ART[item](c, p);
+  if (hat !== 'none') ITEM_ART[hat](c, p);
+  if (L.held !== 'none') ITEM_ART[L.held](c, p);
+  c.restore();
+  outline(c);
+  c.globalCompositeOperation = 'destination-over';
+  for (const item of worn) GLOW[item]?.(c, p);
+  ellipse(c, 8, 21 + Y0, 5, 1, PAL.shadow);
+  c.globalCompositeOperation = 'source-over';
+}
+
+/** NPC looks derived from a seed (NPCs aren't customised), using the full part lists. */
+export function npcLook(seed: number): AvatarLook {
+  const pick = <T>(list: readonly T[], k: number) => list[(seed * k) % list.length]!;
+  return {
+    ...DEFAULT_LOOK,
+    build: seed % 2 ? 'broad' : 'slim',
+    skin: (seed * 3) % SKIN_TONES.length,
+    hairStyle: pick(
+      HAIR_STYLES.filter((s) => s !== 'bald'),
+      7,
+    ),
+    hairColor: (seed * 5) % 6,
+    eyes: pick(EYES, 3),
+    cheeks: pick(CHEEKS, 5),
+    topStyle: pick(
+      TOP_STYLES.filter((s) => s !== 'cloak'),
+      11,
+    ),
+    top: (seed * 7) % 10,
+    bottom: 7,
+    facialHair: seed % 3 === 0 ? pick(FACIAL_HAIR, 13) : 'none',
+    glasses: seed % 4 === 1 ? pick(GLASSES.slice(1), 3) : 'none',
+  };
+}
+
+export function owl(c: Ctx) {
+  ellipse(c, 8, 15, 6, 7, PAL.owl);
+  ellipse(c, 8, 17, 4, 5, PAL.owlBelly);
+  ellipse(c, 5, 11, 3, 3, PAL.white);
+  ellipse(c, 11, 11, 3, 3, PAL.white);
+  px(c, 5, 11, PAL.ink, 2, 2);
+  px(c, 11, 11, PAL.ink, 2, 2);
+  px(c, 7, 14, PAL.gold, 2, 2);
+  px(c, 3, 7, PAL.owl, 2, 3);
+  px(c, 11, 7, PAL.owl, 2, 3);
+  px(c, 6, 22, PAL.gold, 1, 1);
+  px(c, 9, 22, PAL.gold, 1, 1);
+  outline(c);
+  c.globalCompositeOperation = 'destination-over';
+  ellipse(c, 8, 23, 5, 1, PAL.shadow);
+  c.globalCompositeOperation = 'source-over';
+}
+
+/** G5: the bonfire station (stone ring, crossed logs, a tall flame) and its log benches. */
+export function bonfire(c: Ctx) {
+  for (const [x, y] of [
+    [2, 11],
+    [5, 13],
+    [9, 13],
+    [12, 11],
+    [3, 8],
+    [12, 8],
+  ] as const)
+    px(c, x, y, PAL.stoneDark, 3, 2);
+  px(c, 3, 10, PAL.bark, 10, 2);
+  px(c, 5, 9, PAL.barkDark, 6, 2);
+  px(c, 4, 6, PAL.ember, 8, 4);
+  px(c, 5, 3, PAL.ember, 6, 3);
+  px(c, 7, 1, PAL.ember, 2, 2);
+  px(c, 6, 5, PAL.flame, 4, 4);
+  px(c, 7, 3, PAL.flame, 2, 2);
+  px(c, 7, 7, PAL.goldLight, 2, 2);
+  outline(c);
+}
+
+export function logBench(c: Ctx) {
+  px(c, 1, 8, PAL.bark, 14, 5);
+  px(c, 1, 8, PAL.khakiBand, 14, 1);
+  px(c, 1, 8, PAL.khaki, 2, 5);
+  px(c, 13, 9, PAL.khakiDark, 2, 3);
+  px(c, 5, 10, PAL.barkDark, 6, 1);
+  outline(c);
+  c.globalCompositeOperation = 'destination-over';
+  ellipse(c, 8, 13, 7, 1, PAL.shadow);
+  c.globalCompositeOperation = 'source-over';
 }
 
 /** 16×16 pickups and stations (G4). */

@@ -51,6 +51,7 @@ export const PITCH: Record<SceneGameId, string> = {
   fishing: 'Fish are biting today. Want to cast a line?',
   cornhole: 'Eight bags, one hole. Show me your aim!',
   fireflies: 'Night’s falling over the meadow. Catch as many fireflies as you can!',
+  smores: 'Pull up a log! Toast me a golden marshmallow and I’ll build you a s’more.',
 };
 
 export const LINES = {

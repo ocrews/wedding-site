@@ -18,6 +18,7 @@ export const GAMES = {
   fishing: { name: 'Fishing', max: 400, unit: 'lb', scene: true },
   cornhole: { name: 'Cornhole', max: 24, unit: 'pts', scene: true },
   fireflies: { name: 'Fireflies', max: 120, unit: 'caught', scene: true },
+  smores: { name: 'S’mores', max: 60, unit: 'perfect', scene: true },
   trivia: { name: 'Couple trivia', max: 50, unit: 'right', scene: false },
 } as const;
 export type GameId = keyof typeof GAMES;
@@ -45,31 +46,79 @@ export const SITE_GNOME_ID = 'gnome-site';
 export const GNOME_IDS = [...MAP_GNOME_IDS, SITE_GNOME_ID];
 export const GNOME_COUNT = GNOME_IDS.length;
 
-/** Accessories anyone can pick from the start. */
-export const BASE_ACCESSORIES = ['none', 'glowsticks', 'flowercrown', 'hat', 'bowtie'] as const;
+/**
+ * Wearable slots. A character wears at most one item per slot (a hat and a glow stick at once).
+ * `face` items (shades, face paint) replace glasses while worn.
+ */
+export const SLOTS = ['hat', 'face', 'neck', 'held'] as const;
+export type Slot = (typeof SLOTS)[number];
 
 /**
- * Accessories you earn, and how. Finishing a game once (any score) earns its item. Adding one: an
- * entry here + its drawing in apps/game/src/art.ts EARNED (the compiler insists).
+ * Items anyone can pick from the start. Adding one: an entry here + its drawing in
+ * apps/game/src/art.ts ITEM_ART (the compiler insists).
+ */
+export const BASE_ITEMS = {
+  hat: { name: 'Hat', slot: 'hat' },
+  flowercrown: { name: 'Flower crown', slot: 'hat' },
+  beanie: { name: 'Beanie', slot: 'hat' },
+  cap: { name: 'Cap', slot: 'hat' },
+  bandana: { name: 'Bandana', slot: 'hat' },
+  flower: { name: 'Hair flower', slot: 'hat' },
+  facepaint: { name: 'Face paint', slot: 'face' },
+  bowtie: { name: 'Bow tie', slot: 'neck' },
+  scarf: { name: 'Scarf', slot: 'neck' },
+  necklace: { name: 'Necklace', slot: 'neck' },
+  glowsticks: { name: 'Glow sticks', slot: 'held' },
+  bouquet: { name: 'Bouquet', slot: 'held' },
+  mug: { name: 'Mug of cider', slot: 'held' },
+  balloon: { name: 'Balloon', slot: 'held' },
+} as const satisfies Record<string, { name: string; slot: Slot }>;
+export type BaseItemId = keyof typeof BASE_ITEMS;
+export const BASE_ITEM_IDS = Object.keys(BASE_ITEMS) as BaseItemId[];
+
+/**
+ * Items you earn, and how. Finishing a game once (any score) earns its item. Adding one: an
+ * entry here + its drawing in apps/game/src/art.ts ITEM_ART (the compiler insists).
  */
 export const UNLOCKS = {
-  partyhat: { name: 'Party hat', how: 'Finish a dance-off', from: 'game:dance' },
-  buckethat: { name: 'Bucket hat', how: 'Go fishing', from: 'game:fishing' },
-  shades: { name: 'Shades', how: 'Play cornhole', from: 'game:cornhole' },
-  fireflyjar: { name: 'Firefly jar', how: 'Catch fireflies', from: 'game:fireflies' },
-  crown: { name: 'Trivia crown', how: 'Take the couple quiz', from: 'game:trivia' },
-  lantern: { name: 'Lantern', how: 'Help the Innkeeper', from: 'quest:lantern' },
-  headphones: { name: 'Headphones', how: 'Help the DJ', from: 'quest:record' },
-  cowboyhat: { name: 'Cowboy hat', how: 'Help the stable hand', from: 'quest:apple' },
+  partyhat: { name: 'Party hat', how: 'Finish a dance-off', from: 'game:dance', slot: 'hat' },
+  buckethat: { name: 'Bucket hat', how: 'Go fishing', from: 'game:fishing', slot: 'hat' },
+  shades: { name: 'Shades', how: 'Play cornhole', from: 'game:cornhole', slot: 'face' },
+  fireflyjar: { name: 'Firefly jar', how: 'Catch fireflies', from: 'game:fireflies', slot: 'held' },
+  roastingstick: {
+    name: 'Roasting stick',
+    how: 'Toast s’mores at the bonfire',
+    from: 'game:smores',
+    slot: 'held',
+  },
+  crown: { name: 'Trivia crown', how: 'Take the couple quiz', from: 'game:trivia', slot: 'hat' },
+  lantern: { name: 'Lantern', how: 'Help the Innkeeper', from: 'quest:lantern', slot: 'held' },
+  headphones: { name: 'Headphones', how: 'Help the DJ', from: 'quest:record', slot: 'hat' },
+  cowboyhat: {
+    name: 'Cowboy hat',
+    how: 'Help the stable hand',
+    from: 'quest:apple',
+    slot: 'hat',
+  },
   gnomehat: {
     name: 'Gnome hat',
     how: 'Find all 11 gnomes (one hides on the website)',
     from: 'gnomes',
+    slot: 'hat',
   },
-  mushroomcap: { name: 'Mushroom cap', how: '???', from: 'mushroom' },
-} as const;
+  mushroomcap: { name: 'Mushroom cap', how: '???', from: 'mushroom', slot: 'hat' },
+} as const satisfies Record<string, { name: string; how: string; from: string; slot: Slot }>;
 export type UnlockId = keyof typeof UNLOCKS;
 export const UNLOCK_IDS = Object.keys(UNLOCKS) as UnlockId[];
+
+/** Every wearable item (base + earned), with its slot and display name. */
+export const ITEMS: Record<BaseItemId | UnlockId, { name: string; slot: Slot }> = {
+  ...BASE_ITEMS,
+  ...UNLOCKS,
+};
+export type ItemId = BaseItemId | UnlockId;
+export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
+export const itemsIn = (slot: Slot) => ITEM_IDS.filter((id) => ITEMS[id].slot === slot);
 
 export const unlockFor = (from: string): UnlockId | undefined =>
   UNLOCK_IDS.find((id) => UNLOCKS[id].from === from);
