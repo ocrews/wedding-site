@@ -5,6 +5,7 @@
  */
 import { type AvatarLook, HAIR_COLORS, OUTFIT_COLORS, SKIN_TONES } from '@wedding/schema/avatar';
 
+import type { UnlockId } from '@wedding/schema/game';
 import { PAL } from './theme';
 
 export { PAL };
@@ -593,86 +594,91 @@ export function owl(c: Ctx) {
   c.globalCompositeOperation = 'source-over';
 }
 
-/** Accessories earned in the game (G4). Head items sit on the hair; held items by the right hand. */
+/** How an earned accessory is drawn. Head items sit on the hair; held items by the right hand. */
+type Pose = { dir: Dir; side: boolean; front: boolean; hx: number };
+
+/** One drawing per earned accessory (G4), keyed by UNLOCKS in @wedding/schema/game. */
+export const EARNED: Record<UnlockId, (c: Ctx, p: Pose) => void> = {
+  partyhat: (c) => {
+    px(c, 7, -5, PAL.white, 2, 1);
+    px(c, 7, -4, PAL.pink, 2, 1);
+    px(c, 6, -3, PAL.yellow, 4, 1);
+    px(c, 6, -2, PAL.pink, 4, 1);
+    px(c, 5, -1, PAL.teal, 6, 1);
+    px(c, 5, 0, PAL.pink, 6, 1);
+  },
+  buckethat: (c) => {
+    px(c, 3, 1, PAL.khakiDark, 10, 1);
+    px(c, 5, -2, PAL.khaki, 6, 3);
+    px(c, 5, 0, PAL.khakiBand, 6, 1);
+  },
+  shades: (c, { dir, side, front }) => {
+    if (!front) return;
+    if (side) px(c, dir === 'left' ? 4 : 9, 4, PAL.ink, 3, 2);
+    else {
+      px(c, 4, 4, PAL.ink, 8, 1);
+      px(c, 5, 5, PAL.ink, 3, 1);
+      px(c, 8, 5, PAL.ink, 3, 1);
+      px(c, 5, 4, PAL.lens, 1, 1);
+      px(c, 8, 4, PAL.lens, 1, 1);
+    }
+  },
+  crown: (c, { front }) => {
+    px(c, 5, -1, PAL.gold, 6, 2);
+    px(c, 5, -2, PAL.gold, 1, 1);
+    px(c, 7, -3, PAL.goldLight, 2, 2);
+    px(c, 10, -2, PAL.gold, 1, 1);
+    if (front) px(c, 7, -1, PAL.roof, 2, 1);
+  },
+  headphones: (c, { dir, side }) => {
+    px(c, 4, -1, PAL.ink, 8, 1);
+    if (side) px(c, dir === 'left' ? 8 : 5, 3, PAL.magenta, 3, 3);
+    else {
+      px(c, 3, 3, PAL.magenta, 2, 4);
+      px(c, 11, 3, PAL.magenta, 2, 4);
+    }
+  },
+  cowboyhat: (c) => {
+    px(c, 2, 1, PAL.bark, 12, 1);
+    px(c, 2, 0, PAL.bark, 1, 1);
+    px(c, 13, 0, PAL.bark, 1, 1);
+    px(c, 5, -2, PAL.bark, 6, 3);
+    px(c, 7, -2, PAL.barkDark, 2, 1);
+    px(c, 5, 0, PAL.gold, 6, 1);
+  },
+  gnomehat: (c) => {
+    px(c, 9, -6, PAL.roof, 1, 1);
+    px(c, 8, -5, PAL.roof, 2, 1);
+    px(c, 7, -4, PAL.roof, 3, 1);
+    px(c, 6, -3, PAL.roof, 4, 1);
+    px(c, 5, -2, PAL.roof, 6, 1);
+    px(c, 4, -1, PAL.roofLight, 8, 2);
+  },
+  mushroomcap: (c) => {
+    ellipse(c, 8, -1, 6, 2, PAL.roof);
+    px(c, 3, 1, PAL.stem, 10, 1);
+    px(c, 5, -2, PAL.white, 2, 1);
+    px(c, 9, -3, PAL.white, 1, 1);
+    px(c, 11, -1, PAL.white, 1, 1);
+  },
+  fireflyjar: (c, { hx }) => {
+    px(c, hx, 13, PAL.glass, 3, 4);
+    px(c, hx, 12, PAL.bark, 3, 1);
+    px(c, hx + 1, 14, PAL.goldLight, 1, 1);
+    px(c, hx + 2, 15, PAL.yellow, 1, 1);
+  },
+  lantern: (c, { hx }) => {
+    px(c, hx + 1, 11, PAL.ink, 1, 1);
+    px(c, hx, 12, PAL.ink, 3, 1);
+    px(c, hx, 13, PAL.goldLight, 3, 3);
+    px(c, hx, 16, PAL.ink, 3, 1);
+  },
+};
+
 function earned(c: Ctx, acc: string, dir: Dir, side: boolean, handX: number) {
-  const front = dir !== 'up';
-  const hx = side ? (dir === 'left' ? 6 : 9) : handX; // hand
-  switch (acc) {
-    case 'partyhat':
-      px(c, 7, -5, PAL.white, 2, 1);
-      px(c, 7, -4, PAL.pink, 2, 1);
-      px(c, 6, -3, PAL.yellow, 4, 1);
-      px(c, 6, -2, PAL.pink, 4, 1);
-      px(c, 5, -1, PAL.teal, 6, 1);
-      px(c, 5, 0, PAL.pink, 6, 1);
-      break;
-    case 'buckethat':
-      px(c, 3, 1, PAL.khakiDark, 10, 1);
-      px(c, 5, -2, PAL.khaki, 6, 3);
-      px(c, 5, 0, PAL.khakiBand, 6, 1);
-      break;
-    case 'shades':
-      if (!front) break;
-      if (side) px(c, dir === 'left' ? 4 : 9, 4, PAL.ink, 3, 2);
-      else {
-        px(c, 4, 4, PAL.ink, 8, 1);
-        px(c, 5, 5, PAL.ink, 3, 1);
-        px(c, 8, 5, PAL.ink, 3, 1);
-        px(c, 5, 4, PAL.lens, 1, 1);
-        px(c, 8, 4, PAL.lens, 1, 1);
-      }
-      break;
-    case 'crown':
-      px(c, 5, -1, PAL.gold, 6, 2);
-      px(c, 5, -2, PAL.gold, 1, 1);
-      px(c, 7, -3, PAL.goldLight, 2, 2);
-      px(c, 10, -2, PAL.gold, 1, 1);
-      if (front) px(c, 7, -1, PAL.roof, 2, 1);
-      break;
-    case 'headphones':
-      px(c, 4, -1, PAL.ink, 8, 1);
-      if (side) px(c, dir === 'left' ? 8 : 5, 3, PAL.magenta, 3, 3);
-      else {
-        px(c, 3, 3, PAL.magenta, 2, 4);
-        px(c, 11, 3, PAL.magenta, 2, 4);
-      }
-      break;
-    case 'cowboyhat':
-      px(c, 2, 1, PAL.bark, 12, 1);
-      px(c, 2, 0, PAL.bark, 1, 1);
-      px(c, 13, 0, PAL.bark, 1, 1);
-      px(c, 5, -2, PAL.bark, 6, 3);
-      px(c, 7, -2, PAL.barkDark, 2, 1);
-      px(c, 5, 0, PAL.gold, 6, 1);
-      break;
-    case 'gnomehat':
-      px(c, 9, -6, PAL.roof, 1, 1);
-      px(c, 8, -5, PAL.roof, 2, 1);
-      px(c, 7, -4, PAL.roof, 3, 1);
-      px(c, 6, -3, PAL.roof, 4, 1);
-      px(c, 5, -2, PAL.roof, 6, 1);
-      px(c, 4, -1, PAL.roofLight, 8, 2);
-      break;
-    case 'mushroomcap':
-      ellipse(c, 8, -1, 6, 2, PAL.roof);
-      px(c, 3, 1, PAL.stem, 10, 1);
-      px(c, 5, -2, PAL.white, 2, 1);
-      px(c, 9, -3, PAL.white, 1, 1);
-      px(c, 11, -1, PAL.white, 1, 1);
-      break;
-    case 'fireflyjar':
-      px(c, hx, 13, PAL.glass, 3, 4);
-      px(c, hx, 12, PAL.bark, 3, 1);
-      px(c, hx + 1, 14, PAL.goldLight, 1, 1);
-      px(c, hx + 2, 15, PAL.yellow, 1, 1);
-      break;
-    case 'lantern':
-      px(c, hx + 1, 11, PAL.ink, 1, 1);
-      px(c, hx, 12, PAL.ink, 3, 1);
-      px(c, hx, 13, PAL.goldLight, 3, 3);
-      px(c, hx, 16, PAL.ink, 3, 1);
-      break;
-  }
+  const draw = EARNED[acc as UnlockId];
+  if (!draw) return;
+  draw(c, { dir, side, front: dir !== 'up', hx: side ? (dir === 'left' ? 6 : 9) : handX });
 }
 
 /** 16×16 pickups and stations (G4). */

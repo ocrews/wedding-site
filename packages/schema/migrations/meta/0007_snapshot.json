@@ -1,5 +1,5 @@
 {
-  "id": "a966f26d-5d6d-4747-a529-444a65f6b1a4",
+  "id": "cfc8c2dd-418f-47be-8191-799b8363fb56",
   "prevId": "593835e1-47e7-48e0-8237-b73d74825aa9",
   "version": "7",
   "dialect": "postgresql",
@@ -54,7 +54,9 @@
         "admin_users_github_user_id_unique": {
           "name": "admin_users_github_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": ["github_user_id"]
+          "columns": [
+            "github_user_id"
+          ]
         }
       },
       "policies": {},
@@ -285,8 +287,12 @@
           "name": "avatars_guest_id_guests_id_fk",
           "tableFrom": "avatars",
           "tableTo": "guests",
-          "columnsFrom": ["guest_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -401,8 +407,12 @@
           "name": "content_items_section_key_content_sections_key_fk",
           "tableFrom": "content_items",
           "tableTo": "content_sections",
-          "columnsFrom": ["section_key"],
-          "columnsTo": ["key"],
+          "columnsFrom": [
+            "section_key"
+          ],
+          "columnsTo": [
+            "key"
+          ],
           "onDelete": "cascade",
           "onUpdate": "cascade"
         }
@@ -505,8 +515,12 @@
           "name": "game_progress_guest_id_guests_id_fk",
           "tableFrom": "game_progress",
           "tableTo": "guests",
-          "columnsFrom": ["guest_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -582,8 +596,12 @@
           "name": "game_scores_guest_id_guests_id_fk",
           "tableFrom": "game_scores",
           "tableTo": "guests",
-          "columnsFrom": ["guest_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -591,16 +609,15 @@
       "compositePrimaryKeys": {
         "game_scores_guest_id_game_pk": {
           "name": "game_scores_guest_id_game_pk",
-          "columns": ["guest_id", "game"]
+          "columns": [
+            "guest_id",
+            "game"
+          ]
         }
       },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "game_scores_game": {
-          "name": "game_scores_game",
-          "value": "\"game_scores\".\"game\" in ('dance', 'fishing', 'cornhole', 'fireflies', 'trivia')"
-        },
         "game_scores_best": {
           "name": "game_scores_best",
           "value": "\"game_scores\".\"best\" >= 0"
@@ -748,8 +765,12 @@
           "name": "guests_household_id_households_id_fk",
           "tableFrom": "guests",
           "tableTo": "households",
-          "columnsFrom": ["household_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1024,8 +1045,12 @@
           "name": "idempotency_keys_household_id_households_id_fk",
           "tableFrom": "idempotency_keys",
           "tableTo": "households",
-          "columnsFrom": ["household_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1033,7 +1058,10 @@
       "compositePrimaryKeys": {
         "idempotency_keys_household_id_key_pk": {
           "name": "idempotency_keys_household_id_key_pk",
-          "columns": ["household_id", "key"]
+          "columns": [
+            "household_id",
+            "key"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1093,8 +1121,12 @@
           "name": "rsvps_guest_id_guests_id_fk",
           "tableFrom": "rsvps",
           "tableTo": "guests",
-          "columnsFrom": ["guest_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1232,8 +1264,12 @@
           "name": "song_requests_household_id_households_id_fk",
           "tableFrom": "song_requests",
           "tableTo": "households",
-          "columnsFrom": ["household_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1241,8 +1277,12 @@
           "name": "song_requests_guest_id_guests_id_fk",
           "tableFrom": "song_requests",
           "tableTo": "guests",
-          "columnsFrom": ["guest_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1352,8 +1392,12 @@
           "name": "tickets_household_id_households_id_fk",
           "tableFrom": "tickets",
           "tableTo": "households",
-          "columnsFrom": ["household_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1457,52 +1501,86 @@
     "public.actor_type": {
       "name": "actor_type",
       "schema": "public",
-      "values": ["guest", "admin", "system"]
+      "values": [
+        "guest",
+        "admin",
+        "system"
+      ]
     },
     "public.age_group": {
       "name": "age_group",
       "schema": "public",
-      "values": ["adult", "child"]
+      "values": [
+        "adult",
+        "child"
+      ]
     },
     "public.code_status": {
       "name": "code_status",
       "schema": "public",
-      "values": ["active", "revoked"]
+      "values": [
+        "active",
+        "revoked"
+      ]
     },
     "public.content_status": {
       "name": "content_status",
       "schema": "public",
-      "values": ["draft", "published"]
+      "values": [
+        "draft",
+        "published"
+      ]
     },
     "public.guest_kind": {
       "name": "guest_kind",
       "schema": "public",
-      "values": ["invited", "extra"]
+      "values": [
+        "invited",
+        "extra"
+      ]
     },
     "public.rsvp_source": {
       "name": "rsvp_source",
       "schema": "public",
-      "values": ["web", "game", "admin"]
+      "values": [
+        "web",
+        "game",
+        "admin"
+      ]
     },
     "public.song_kind": {
       "name": "song_kind",
       "schema": "public",
-      "values": ["dj", "karaoke"]
+      "values": [
+        "dj",
+        "karaoke"
+      ]
     },
     "public.song_singer": {
       "name": "song_singer",
       "schema": "public",
-      "values": ["me", "us", "couple"]
+      "values": [
+        "me",
+        "us",
+        "couple"
+      ]
     },
     "public.song_status": {
       "name": "song_status",
       "schema": "public",
-      "values": ["pending", "approved", "hidden"]
+      "values": [
+        "pending",
+        "approved",
+        "hidden"
+      ]
     },
     "public.visibility": {
       "name": "visibility",
       "schema": "public",
-      "values": ["public", "household"]
+      "values": [
+        "public",
+        "household"
+      ]
     }
   },
   "schemas": {},

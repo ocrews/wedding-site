@@ -9,10 +9,7 @@ import type { Outfit } from './art';
 import { chip } from './audio';
 import { PAL } from './theme';
 import type { MinigameData } from './minigames/base';
-import { CornholeScene } from './minigames/cornhole';
-import { DanceScene } from './minigames/dance';
-import { FirefliesScene } from './minigames/fireflies';
-import { FishingScene } from './minigames/fishing';
+import { MINIGAME_SCENES, sceneKey } from './minigames';
 import {
   type ControlState,
   type CoupleCharacter,
@@ -65,13 +62,6 @@ export interface GameHandle {
   trip(): void;
 }
 
-const MINIGAMES: Record<MinigameId, string> = {
-  dance: 'mg-dance',
-  fishing: 'mg-fishing',
-  cornhole: 'mg-cornhole',
-  fireflies: 'mg-fireflies',
-};
-
 export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
   const hooks: SceneHooks = { ...opts };
   const game = new Phaser.Game({
@@ -86,10 +76,8 @@ export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
     input: { keyboard: { target: window } },
   });
   game.scene.add('world', WorldScene, true, hooks);
-  game.scene.add('mg-dance', DanceScene, false);
-  game.scene.add('mg-fishing', FishingScene, false);
-  game.scene.add('mg-cornhole', CornholeScene, false);
-  game.scene.add('mg-fireflies', FirefliesScene, false);
+  for (const [id, Scene] of Object.entries(MINIGAME_SCENES))
+    game.scene.add(sceneKey(id as MinigameId), Scene, false);
   const world = () => game.scene.getScene('world') as WorldScene;
   const reduced =
     typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -103,7 +91,7 @@ export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
     },
     play(id) {
       if (playing) return playing;
-      const key = MINIGAMES[id];
+      const key = sceneKey(id);
       playing = new Promise<number | null>((resolve) => {
         const data: MinigameData = {
           look: opts.look,

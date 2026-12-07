@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BASE_ACCESSORIES, UNLOCK_IDS, type UnlockId } from '@wedding/schema/game';
 
 /**
  * Game character look (ADR-0009). Shared by the API (validation), the creator UI and the game's
@@ -37,24 +38,9 @@ export const OUTFIT_COLORS = [
 
 export const HAIR_STYLES = ['short', 'long', 'curly', 'bun', 'ponytail', 'buzz', 'bald'] as const;
 export const FACIAL_HAIR = ['none', 'beard', 'mustache'] as const;
-/** Base accessories plus the ones earned in the game (see ./game.ts UNLOCKS). */
-export const ACCESSORIES = [
-  'none',
-  'glowsticks',
-  'flowercrown',
-  'hat',
-  'bowtie',
-  'partyhat',
-  'buckethat',
-  'shades',
-  'fireflyjar',
-  'crown',
-  'lantern',
-  'headphones',
-  'cowboyhat',
-  'gnomehat',
-  'mushroomcap',
-] as const;
+/** Base accessories plus the ones earned in the game (defined once, in ./game.ts). */
+export const ACCESSORIES = [...BASE_ACCESSORIES, ...UNLOCK_IDS] as const;
+export type Accessory = (typeof BASE_ACCESSORIES)[number] | UnlockId;
 export const BUILDS = ['slim', 'broad'] as const;
 export const WEDDING_OUTFITS = ['suit', 'dress'] as const;
 
@@ -74,7 +60,7 @@ export const lookSchema = z.object({
   bottom: idx(OUTFIT_COLORS.length),
   facialHair: z.enum(FACIAL_HAIR),
   glasses: z.boolean(),
-  accessory: z.enum(ACCESSORIES),
+  accessory: z.enum(ACCESSORIES as unknown as [Accessory, ...Accessory[]]),
 });
 export type AvatarLook = z.infer<typeof lookSchema>;
 

@@ -3,7 +3,7 @@ import { chip } from '../audio';
 import { GAME_THEME, num, UI } from '../theme';
 
 const T = GAME_THEME.dance;
-import { Minigame, TEXT, VH, VW } from './base';
+import { Minigame, TEXT, VH, VW, sceneKey } from './base';
 
 const LANES = ['left', 'down', 'up', 'right'] as const;
 const LANE_COLORS = T.arrows.map(num);
@@ -58,7 +58,7 @@ export class DanceScene extends Minigame {
   private targets: Phaser.GameObjects.Graphics[] = [];
 
   constructor() {
-    super('mg-dance');
+    super(sceneKey('dance'));
   }
 
   private clock() {

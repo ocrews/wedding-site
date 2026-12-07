@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GNOME_IDS, QUEST_IDS } from '@wedding/schema/game';
+import { GNOME_IDS, QUEST_IDS, QUESTS, SCENE_GAME_IDS } from '@wedding/schema/game';
 import {
   COUPLE_SPOTS,
   GNOMES,
@@ -131,5 +131,13 @@ describe('world map', () => {
     }
     expect(GNOMES.map((g) => g.id)).toEqual(GNOME_IDS);
     expect(Object.keys(QUEST_ITEMS).sort()).toEqual([...QUEST_IDS].sort());
+  });
+
+  it('every scene minigame has a station, and every quest giver stands on the map', () => {
+    for (const g of SCENE_GAME_IDS)
+      expect(NPCS.some((n) => n.topic === `play:${g}`), `no station for ${g}`).toBe(true);
+    for (const q of QUEST_IDS)
+      expect(NPCS.some((n) => n.id === QUESTS[q].giver), `no giver for ${q}`).toBe(true);
+    expect(NPCS.some((n) => n.topic === 'trivia')).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import { chip } from '../audio';
 import { GAME_THEME, num, UI } from '../theme';
 
 const T = GAME_THEME.fishing;
-import { Minigame, TEXT, VH, VW } from './base';
+import { Minigame, TEXT, VH, VW, sceneKey } from './base';
 
 const LENGTH_S = 60;
 const FISH = [
@@ -50,7 +50,7 @@ export class FishingScene extends Minigame {
   private progress = 0.3;
 
   constructor() {
-    super('mg-fishing');
+    super(sceneKey('fishing'));
   }
 
   protected build() {

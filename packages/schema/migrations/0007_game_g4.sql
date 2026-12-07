@@ -13,7 +13,6 @@ CREATE TABLE "game_scores" (
 	"plays" integer DEFAULT 1 NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "game_scores_guest_id_game_pk" PRIMARY KEY("guest_id","game"),
-	CONSTRAINT "game_scores_game" CHECK ("game_scores"."game" in ('dance', 'fishing', 'cornhole', 'fireflies', 'trivia')),
 	CONSTRAINT "game_scores_best" CHECK ("game_scores"."best" >= 0)
 );
 --> statement-breakpoint

@@ -302,7 +302,8 @@ export const gameProgress = pgTable('game_progress', {
   updatedAt: updated(),
 });
 
-/** Best score per guest per minigame (leaderboards). */
+/** Best score per guest per minigame (leaderboards). `game` is validated by the API against
+ * GAMES in src/game.ts, so adding a game needs no migration. */
 export const gameScores = pgTable(
   'game_scores',
   {
@@ -317,10 +318,6 @@ export const gameScores = pgTable(
   (t) => [
     primaryKey({ columns: [t.guestId, t.game] }),
     index('game_scores_board_idx').on(t.game, t.best),
-    check(
-      'game_scores_game',
-      sql`${t.game} in ('dance', 'fishing', 'cornhole', 'fireflies', 'trivia')`,
-    ),
     check('game_scores_best', sql`${t.best} >= 0`),
   ],
 );

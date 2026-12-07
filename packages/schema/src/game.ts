@@ -5,16 +5,28 @@ import { z } from 'zod';
  * collectibles and the accessories they unlock. Ids are stable; they're stored in the database.
  */
 
-/** Minigames with a leaderboard. `max` is the highest plausible score (anything above is rejected). */
+/**
+ * THE minigame registry. Every game with a scoreboard is listed here once.
+ * - `max`: highest plausible score; the API rejects anything above it.
+ * - `scene: true`: played as a scene in the game (apps/game/src/minigames, keyed by id; the
+ *   compiler insists each one exists). `false`: played in the page (trivia).
+ * Adding a game: an entry here, a scene file + one line in apps/game/src/minigames/index.ts, a
+ * station in world.ts, and its lines in apps/web/app/play/script.ts. No migration needed.
+ */
 export const GAMES = {
-  dance: { name: 'Dance-off', max: 8000, unit: 'pts' },
-  fishing: { name: 'Fishing', max: 400, unit: 'lb' },
-  cornhole: { name: 'Cornhole', max: 24, unit: 'pts' },
-  fireflies: { name: 'Fireflies', max: 120, unit: 'caught' },
-  trivia: { name: 'Couple trivia', max: 50, unit: 'right' },
+  dance: { name: 'Dance-off', max: 8000, unit: 'pts', scene: true },
+  fishing: { name: 'Fishing', max: 400, unit: 'lb', scene: true },
+  cornhole: { name: 'Cornhole', max: 24, unit: 'pts', scene: true },
+  fireflies: { name: 'Fireflies', max: 120, unit: 'caught', scene: true },
+  trivia: { name: 'Couple trivia', max: 50, unit: 'right', scene: false },
 } as const;
 export type GameId = keyof typeof GAMES;
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
+/** Games played as scenes in the game engine. */
+export type SceneGameId = {
+  [K in GameId]: (typeof GAMES)[K]['scene'] extends true ? K : never;
+}[GameId];
+export const SCENE_GAME_IDS = GAME_IDS.filter((g) => GAMES[g].scene) as SceneGameId[];
 
 /** Quests: talk to the giver, fetch the item from `at`, bring it back. */
 export const QUESTS = {
@@ -33,7 +45,10 @@ export const GNOME_IDS = Array.from({ length: GNOME_COUNT }, (_, i) => `gnome-${
 /** Accessories anyone can pick from the start. */
 export const BASE_ACCESSORIES = ['none', 'glowsticks', 'flowercrown', 'hat', 'bowtie'] as const;
 
-/** Accessories you earn, and how. Finishing a game once (any score) earns its item. */
+/**
+ * Accessories you earn, and how. Finishing a game once (any score) earns its item. Adding one: an
+ * entry here + its drawing in apps/game/src/art.ts EARNED (the compiler insists).
+ */
 export const UNLOCKS = {
   partyhat: { name: 'Party hat', how: 'Finish a dance-off', from: 'game:dance' },
   buckethat: { name: 'Bucket hat', how: 'Go fishing', from: 'game:fishing' },
@@ -62,7 +77,7 @@ export interface GameProgress {
 export const EMPTY_PROGRESS: GameProgress = { unlocked: [], gnomes: [], quests: {}, best: {} };
 
 export const scoreBody = z.object({
-  game: z.enum(['dance', 'fishing', 'cornhole', 'fireflies']),
+  game: z.enum(SCENE_GAME_IDS as [SceneGameId, ...SceneGameId[]]),
   score: z.number().int().min(0),
 });
 

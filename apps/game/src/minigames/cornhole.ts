@@ -3,7 +3,7 @@ import { chip } from '../audio';
 import { GAME_THEME, num, UI } from '../theme';
 
 const T = GAME_THEME.cornhole;
-import { Minigame, TEXT, VH, VW } from './base';
+import { Minigame, TEXT, VH, VW, sceneKey } from './base';
 
 const BAGS = 8;
 const FROM = { x: VW / 2, y: 146 };
@@ -30,7 +30,7 @@ export class CornholeScene extends Minigame {
   private msg!: Phaser.GameObjects.Text;
 
   constructor() {
-    super('mg-cornhole');
+    super(sceneKey('cornhole'));
   }
 
   protected build() {

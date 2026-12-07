@@ -1,3 +1,5 @@
+import type { SceneGameId } from '@wedding/schema/game';
+
 /**
  * The world map: a stylized, cozy take on the grounds (driveway → hill-home → barns → party tent
  * → meadow paths → ceremony clearing). Hand-laid tiles; no real coordinates or imagery.
@@ -97,8 +99,8 @@ export type Topic =
   | 'photo'
   | `play:${MinigameId}`;
 
-/** Minigames played in the world (trivia is a dialog, not a scene). */
-export type MinigameId = 'dance' | 'fishing' | 'cornhole' | 'fireflies';
+/** Minigames played in the world (trivia is a dialog, not a scene). See @wedding/schema/game. */
+export type MinigameId = SceneGameId;
 
 export interface Npc {
   id: string;

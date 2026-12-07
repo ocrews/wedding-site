@@ -12,6 +12,11 @@ export interface MinigameData {
 }
 
 /** Every minigame is laid out on a 240×160 virtual screen, scaled to fit. */
+import type { SceneGameId } from '@wedding/schema/game';
+
+/** Phaser scene key for a minigame. */
+export const sceneKey = (id: SceneGameId) => `mg-${id}`;
+
 export const VW = 240;
 export const VH = 160;
 

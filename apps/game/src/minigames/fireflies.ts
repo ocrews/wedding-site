@@ -4,7 +4,7 @@ import { chip } from '../audio';
 import { GAME_THEME, num } from '../theme';
 
 const T = GAME_THEME.fireflies;
-import { Minigame, TEXT, VH, VW } from './base';
+import { Minigame, TEXT, VH, VW, sceneKey } from './base';
 
 const LENGTH_S = 45;
 const ALIVE = 10;
@@ -37,7 +37,7 @@ export class FirefliesScene extends Minigame {
   private hudText!: Phaser.GameObjects.Text;
 
   constructor() {
-    super('mg-fireflies');
+    super(sceneKey('fireflies'));
   }
 
   protected build() {
