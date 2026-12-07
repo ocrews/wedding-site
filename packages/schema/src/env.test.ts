@@ -42,6 +42,8 @@ describe('apiEnvSchema', () => {
       ADMIN_GITHUB_CLIENT_ID: 'Iv23abcdefgh',
       ADMIN_GITHUB_CLIENT_SECRET: 'x'.repeat(40),
       ADMIN_GITHUB_IDS: '1,22',
+      CODE_PEPPER: 'p'.repeat(40),
+      CODE_ENC_KEY: 'e'.repeat(40),
     };
 
     it('defaults to off', () => {
@@ -80,6 +82,28 @@ describe('apiEnvSchema', () => {
       expect(() =>
         parseEnv(apiEnvSchema, { ...gh, PUBLIC_ORIGIN: 'http://staging.example.test' }),
       ).toThrow(/PUBLIC_ORIGIN/);
+    });
+  });
+
+  describe('code secrets', () => {
+    const k1 = 'a'.repeat(64);
+    const k2 = 'b'.repeat(64);
+    it.each(['staging', 'production'])('are required on %s', (STACK) => {
+      expect(() => parseEnv(apiEnvSchema, { ...valid, STACK })).toThrow(/CODE_PEPPER/);
+      expect(
+        parseEnv(apiEnvSchema, { ...valid, STACK, CODE_PEPPER: k1, CODE_ENC_KEY: k2 }).STACK,
+      ).toBe(STACK);
+    });
+    it('are optional on previews', () => {
+      expect(parseEnv(apiEnvSchema, { ...valid, STACK: 'pr-3' }).CODE_PEPPER).toBeUndefined();
+    });
+    it('must differ and be long enough', () => {
+      expect(() => parseEnv(apiEnvSchema, { ...valid, CODE_PEPPER: k1, CODE_ENC_KEY: k1 })).toThrow(
+        /CODE_ENC_KEY/,
+      );
+      expect(() => parseEnv(apiEnvSchema, { ...valid, CODE_PEPPER: 'short' })).toThrow(
+        /CODE_PEPPER/,
+      );
     });
   });
 });

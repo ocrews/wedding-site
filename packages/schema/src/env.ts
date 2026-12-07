@@ -38,6 +38,15 @@ export const apiEnvSchema = baseEnvSchema
       .regex(/^[A-Za-z0-9._-]{8,64}$/)
       .optional(),
     ADMIN_GITHUB_CLIENT_SECRET: z.string().min(20).optional(),
+    /**
+     * Household code secrets (random, >= 32 chars each). CODE_PEPPER keys the lookup digest;
+     * CODE_ENC_KEY encrypts codes so admins can reprint slips. NEVER change in production once
+     * slips are printed. pr-N/local/test stacks fall back to fixed dev keys when unset.
+     */
+    CODE_PEPPER: z.string().min(32).optional(),
+    CODE_ENC_KEY: z.string().min(32).optional(),
+    /** Origin printed on slips and in their QR codes (production: the launch domain). */
+    SLIP_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
     /** Comma-separated numeric GitHub user ids allowed into /admin. */
     ADMIN_GITHUB_IDS: z
       .string()
@@ -51,6 +60,19 @@ export const apiEnvSchema = baseEnvSchema
         code: 'custom',
         path: ['ADMIN_AUTH'],
         message: 'fake admin login is only allowed on local, test and pr-N stacks',
+      });
+    }
+    if (/^(staging|production)$/.test(env.STACK)) {
+      for (const key of ['CODE_PEPPER', 'CODE_ENC_KEY'] as const) {
+        if (!env[key])
+          ctx.addIssue({ code: 'custom', path: [key], message: `required on ${env.STACK}` });
+      }
+    }
+    if (env.CODE_PEPPER && env.CODE_PEPPER === env.CODE_ENC_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CODE_ENC_KEY'],
+        message: 'must differ from CODE_PEPPER',
       });
     }
     if (env.ADMIN_AUTH === 'github') {

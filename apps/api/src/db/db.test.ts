@@ -1,24 +1,21 @@
-import { fileURLToPath } from 'node:url';
 import { eq, sql } from 'drizzle-orm';
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import pg from 'pg';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { guests, households, rsvps, songRequests } from '@wedding/schema/db';
 import { runMigrations } from './migrate.js';
 import { seedFakeData } from './seed.js';
+import { freshDb, TEST_DATABASE_URL as url } from '../test/db.js';
 
 /**
  * Integration tests against a real, disposable Postgres. The database is wiped on every run.
  * CI provides one; locally: TEST_DATABASE_URL=postgres://user@host:port/wedding_test pnpm test
  */
-const url = process.env.TEST_DATABASE_URL;
-const MIGRATIONS = fileURLToPath(
-  new URL('../../../../packages/schema/migrations', import.meta.url),
-);
 
 describe.skipIf(!url)('database (real Postgres)', () => {
   let pool: pg.Pool;
   let db: NodePgDatabase;
+  let MIGRATIONS: string;
 
   /** Postgres error raised by a rejected promise (drizzle wraps it in `cause`). */
   const pgError = async (p: Promise<unknown>) => {
@@ -44,12 +41,7 @@ describe.skipIf(!url)('database (real Postgres)', () => {
   };
 
   beforeAll(async () => {
-    pool = new pg.Pool({ connectionString: url, max: 4 });
-    await pool.query(
-      'drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public',
-    );
-    await runMigrations(pool, MIGRATIONS);
-    db = drizzle({ client: pool });
+    ({ pool, db, migrations: MIGRATIONS } = await freshDb());
   });
 
   afterAll(async () => {
@@ -67,7 +59,7 @@ describe.skipIf(!url)('database (real Postgres)', () => {
     const { rows } = await pool.query<{ n: number }>(
       'select count(*)::int as n from drizzle.__drizzle_migrations',
     );
-    expect(rows[0]!.n).toBeGreaterThanOrEqual(2);
+    expect(rows[0]!.n).toBeGreaterThanOrEqual(3);
   });
 
   it('caps extra guests at households.max_extra_guests', async () => {

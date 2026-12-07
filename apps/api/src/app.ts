@@ -1,6 +1,8 @@
 import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { HealthResponse, ReadyResponse } from '@wedding/schema';
+import { type HouseholdDeps, householdRoutes } from './admin/households.js';
 import { type AdminDeps, adminRoutes } from './admin/routes.js';
 
 /** A dependency the API needs before it can serve traffic. Must resolve or throw. */
@@ -10,6 +12,8 @@ export interface AppDeps {
   version: string;
   checks: Record<string, ReadinessCheck>;
   admin?: AdminDeps;
+  /** Admin guest-list API; requires `admin`. */
+  households?: HouseholdDeps;
 }
 
 const CHECK_TIMEOUT_MS = 2000;
@@ -45,6 +49,19 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
   if (deps.admin) {
     const admin = deps.admin;
     void app.after(() => adminRoutes(app, admin));
+    const households = deps.households;
+    if (households) {
+      // Admin data routes: generous limit, but still bounded (and keyed per signed-in browser).
+      void app.register(async (scope) => {
+        await scope.register(rateLimit, {
+          max: 300,
+          timeWindow: '1 minute',
+          nameSpace: 'admin:api:',
+          ...(admin.rateLimitRedis ? { redis: admin.rateLimitRedis } : {}),
+        });
+        householdRoutes(scope, households);
+      });
+    }
   }
 
   // Liveness: process is up. No dependency checks, so orchestrators don't restart on a DB blip.

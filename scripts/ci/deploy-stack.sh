@@ -4,7 +4,8 @@
 # CI helper: deploy one app stack to the host configured as `host` in ~/.ssh/config.
 #   deploy-stack.sh <stack> <hostname> <image-tag>
 # Env: GHCR_USER, GHCR_TOKEN (short-lived workflow token, used only to pull images).
-#      ADMIN_AUTH (github|fake|off), ADMIN_GITHUB_CLIENT_ID, ADMIN_GITHUB_CLIENT_SECRET, ADMIN_GITHUB_IDS
+#      ADMIN_AUTH (github|fake|off), ADMIN_GITHUB_CLIENT_ID, ADMIN_GITHUB_CLIENT_SECRET, ADMIN_GITHUB_IDS,
+#      CODE_PEPPER, CODE_ENC_KEY, SLIP_BASE_URL
 #      → written to the stack's app.env on the host (mode 600) over SSH stdin, never as arguments.
 set -euo pipefail
 
@@ -21,7 +22,8 @@ trap cleanup EXIT
 echo "::group::app settings"
 app_env() {
   local k v
-  for k in ADMIN_AUTH ADMIN_GITHUB_CLIENT_ID ADMIN_GITHUB_CLIENT_SECRET ADMIN_GITHUB_IDS; do
+  for k in ADMIN_AUTH ADMIN_GITHUB_CLIENT_ID ADMIN_GITHUB_CLIENT_SECRET ADMIN_GITHUB_IDS \
+           CODE_PEPPER CODE_ENC_KEY SLIP_BASE_URL; do
     v=${!k:-}
     [[ -z "$v" ]] && continue
     [[ "$v" == *$'\n'* || "$v" == *$'\r'* ]] && { echo "::error::$k contains a newline" >&2; exit 1; }
