@@ -1,0 +1,120 @@
+name: Security
+
+# SAST (CodeQL runs separately via GitHub default setup), dependency and IaC scanning,
+# and CI-pipeline linting. Findings upload to the Security tab; high/critical fail the check.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 9 * * 1' # Mondays: catch newly published CVEs in unchanged code
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          deny-licenses: GPL-3.0, AGPL-3.0
+
+  semgrep:
+    name: semgrep (OWASP Top 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      SEMGREP_SEND_METRICS: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sg"
+          "$RUNNER_TEMP/sg/bin/pip" install -q semgrep==1.188.0
+          "$RUNNER_TEMP/sg/bin/semgrep" scan \
+            --config p/owasp-top-ten --config p/typescript --config p/nodejsscan --config p/dockerfile \
+            --exclude node_modules --exclude '**/dist' --exclude '**/.next' \
+            --sarif --output semgrep.sarif --quiet
+      - name: Upload to Security tab
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+      - name: Fail on errors
+        run: |
+          n=$(jq '[.runs[].results[] | select(.level == "error")] | length' semgrep.sarif)
+          jq -r '.runs[].results[] | select(.level == "error") | "::error file=\(.locations[0].physicalLocation.artifactLocation.uri),line=\(.locations[0].physicalLocation.region.startLine)::\(.ruleId): \(.message.text)"' semgrep.sarif
+          echo "semgrep: $n error-level finding(s)"
+          [[ "$n" -eq 0 ]]
+
+  trivy:
+    name: trivy (dependencies + IaC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-trivy
+      - name: Report (all severities) to SARIF
+        run: trivy fs --quiet --scanners vuln,misconfig,secret --format sarif --output trivy.sarif .
+      - name: Upload to Security tab
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-fs
+      - name: Gate on high/critical
+        run: |
+          trivy fs --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+          trivy config --quiet --severity HIGH,CRITICAL --exit-code 1 .
+
+  zizmor:
+    name: zizmor (workflow security)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install
+        run: python3 -m venv "$RUNNER_TEMP/z" && "$RUNNER_TEMP/z/bin/pip" install -q zizmor==1.33.1
+      - name: Report to SARIF
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/z/bin/zizmor" --format sarif .github/ > zizmor.sarif || true'
+      - name: Upload to Security tab
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
+      - name: Gate on medium+
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/z/bin/zizmor" --min-severity medium .github/'

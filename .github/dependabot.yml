@@ -1,15 +1,33 @@
 version: 2
+# Cooldown: wait a week after a release before proposing it, so a hijacked or broken
+# version has time to be caught and pulled. Majors are held until we choose to upgrade.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Types must match the Node runtime (22 LTS), not the newest Node.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # TS 7 needs typescript-eslint support first (see ADR-0001).
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # Majors get their own deliberate PR (e.g. ioredis 6, BullMQ peer range).
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    cooldown:
+      default-days: 7
   - package-ecosystem: docker
     directories: [/docker]
     schedule: { interval: weekly }
+    cooldown:
+      default-days: 7

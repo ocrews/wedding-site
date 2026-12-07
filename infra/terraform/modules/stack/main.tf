@@ -4,6 +4,17 @@
 
 locals {
   prefix = "wedding-${var.name}"
+  # Outbound the host actually needs.
+  egress = [
+    { protocol = "tcp", ports = "443" },  # HTTPS: GHCR, Docker Hub, R2, Cloudflare/DO APIs, email, Sentry
+    { protocol = "udp", ports = "443" },  # HTTP/3
+    { protocol = "tcp", ports = "80" },   # apt mirrors (signed packages over HTTP)
+    { protocol = "tcp", ports = "7844" }, # Cloudflare Tunnel (HTTP/2 fallback)
+    { protocol = "udp", ports = "7844" }, # Cloudflare Tunnel (QUIC)
+    { protocol = "udp", ports = "53" },   # DNS
+    { protocol = "tcp", ports = "53" },   # DNS (large responses)
+    { protocol = "udp", ports = "123" },  # NTP
+  ]
   tags   = ["wedding", local.prefix]
   # "@" means the zone apex.
   fqdn = {
@@ -55,32 +66,24 @@ resource "digitalocean_firewall" "host" {
   droplet_ids = [digitalocean_droplet.host.id]
 
   # SSH only (key auth, fail2ban). Web traffic arrives through the tunnel, never inbound.
+  # Accepted risk (ADR-0002): GitHub-hosted runners have no fixed IPs, so 22 can't be
+  # source-restricted without a self-hosted runner or VPN.
+  #trivy:ignore:DIG-0001
   inbound_rule {
     protocol         = "tcp"
     port_range       = "22"
     source_addresses = var.ssh_allowed_cidrs
   }
 
-  inbound_rule {
-    protocol         = "icmp"
-    source_addresses = ["0.0.0.0/0", "::/0"]
-  }
-
-  outbound_rule {
-    protocol              = "tcp"
-    port_range            = "1-65535"
-    destination_addresses = ["0.0.0.0/0", "::/0"]
-  }
-
-  outbound_rule {
-    protocol              = "udp"
-    port_range            = "1-65535"
-    destination_addresses = ["0.0.0.0/0", "::/0"]
-  }
-
-  outbound_rule {
-    protocol              = "icmp"
-    destination_addresses = ["0.0.0.0/0", "::/0"]
+  # Egress limited by port. Destinations are CDNs and cloud APIs with changing IPs, so they
+  # can't be pinned; ports are the meaningful restriction (DIG-0003 accepted for destinations).
+  dynamic "outbound_rule" {
+    for_each = local.egress
+    content {
+      protocol              = outbound_rule.value.protocol
+      port_range            = outbound_rule.value.ports
+      destination_addresses = ["0.0.0.0/0", "::/0"] #trivy:ignore:DIG-0003
+    }
   }
 }
 

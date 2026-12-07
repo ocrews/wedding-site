@@ -54,6 +54,8 @@ jobs:
         working-directory: infra/terraform/envs/${{ inputs.stack || 'staging' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -96,12 +98,19 @@ jobs:
             -backend-config="bucket=wedding-tfstate" \
             -backend-config="endpoints={s3=\"https://${TF_VAR_cloudflare_account_id}.r2.cloudflarestorage.com\"}"
 
+      # Public repo: workflow logs are public. Mask the host IP before anything can print it.
+      - name: Mask known outputs
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          ip=$(terraform output -raw ipv4 2>/dev/null || true)
+          if [[ "$ip" =~ ^[0-9.]+$ ]]; then echo "::add-mask::$ip"; fi
+
       - name: Plan
         if: steps.check.outputs.ok == 'true'
         id: plan
         run: |
           set -o pipefail
-          terraform plan -lock-timeout=5m -no-color -out=tfplan | tee plan.txt
+          terraform plan -lock-timeout=5m -no-color -out=tfplan | "$GITHUB_WORKSPACE/scripts/ci/redact-ips.sh" | tee plan.txt
           {
             echo "### Terraform plan: $STACK"
             echo '```'
@@ -111,7 +120,9 @@ jobs:
 
       - name: Apply
         if: env.ACTION == 'apply'
-        run: terraform apply -lock-timeout=5m -no-color tfplan
+        run: |
+          set -o pipefail
+          terraform apply -lock-timeout=5m -no-color tfplan | "$GITHUB_WORKSPACE/scripts/ci/redact-ips.sh"
 
       - name: Read outputs
         id: out
