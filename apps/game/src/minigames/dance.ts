@@ -1,9 +1,12 @@
 import * as Phaser from 'phaser';
 import { chip } from '../audio';
+import { GAME_THEME, num, UI } from '../theme';
+
+const T = GAME_THEME.dance;
 import { Minigame, TEXT, VH, VW } from './base';
 
 const LANES = ['left', 'down', 'up', 'right'] as const;
-const LANE_COLORS = [0xe07fd6, 0x45c9b6, 0xf6d84e, 0x8a55c8];
+const LANE_COLORS = T.arrows.map(num);
 const LANE_X = LANES.map((_, i) => 84 + i * 28);
 const HIT_Y = 124;
 const TRAVEL_S = 1.4;
@@ -31,10 +34,10 @@ function arrow(g: Phaser.GameObjects.Graphics, lane: number, color: number, fill
   if (fill) {
     g.fillStyle(color, 1);
     g.fillTriangle(p[0]!, p[1]!, p[2]!, p[3]!, p[4]!, p[5]!);
-    g.fillStyle(0xffffff, 0.35);
+    g.fillStyle(num(UI.shine), 0.35);
     g.fillTriangle(p[0]! * 0.5, p[1]! * 0.5, p[2]! * 0.5, p[3]! * 0.5, p[4]! * 0.5, p[5]! * 0.5);
   }
-  g.lineStyle(1, fill ? 0x1d1a24 : color, 1);
+  g.lineStyle(1, fill ? num(UI.outline) : color, 1);
   g.strokeTriangle(p[0]!, p[1]!, p[2]!, p[3]!, p[4]!, p[5]!);
 }
 
@@ -63,19 +66,19 @@ export class DanceScene extends Minigame {
   }
 
   protected build() {
-    this.cameras.main.setBackgroundColor('#2b1f3a');
+    this.cameras.main.setBackgroundColor(T.bg);
     const floor = this.add.graphics();
     for (let y = 0; y < VH; y += 16)
       for (let x = 0; x < VW; x += 16) {
-        floor.fillStyle([0x3a2a52, 0x33264a][((x + y) / 16) % 2]!, 1);
+        floor.fillStyle(num(T.tiles[((x + y) / 16) % 2]!), 1);
         floor.fillRect(x, y, 16, 16);
       }
     const lanes = this.add.graphics();
     LANE_X.forEach((x) => {
-      lanes.fillStyle(0x1d1a24, 0.55);
+      lanes.fillStyle(num(T.lane), 0.55);
       lanes.fillRect(x - 11, 0, 22, VH);
     });
-    lanes.lineStyle(1, 0xfbf7ee, 0.5);
+    lanes.lineStyle(1, num(T.line), 0.5);
     lanes.lineBetween(70, HIT_Y, 196, HIT_Y);
     this.targets = LANE_X.map((x, i) => {
       const g = this.add.graphics({ x, y: HIT_Y });
@@ -144,7 +147,7 @@ export class DanceScene extends Minigame {
     this.hits++;
     this.best = Math.max(this.best, this.combo);
     this.score += (perfect ? 50 : 25) + Math.min(this.combo, 20);
-    this.say(perfect ? 'Perfect!' : 'Good', perfect ? '#ffe08a' : '#7dff8a');
+    this.say(perfect ? 'Perfect!' : 'Good', perfect ? UI.great : UI.good);
     chip.sfx('hit');
     this.dancer.setTexture(
       `mg-hero-${['left', 'down', 'up', 'right'][lane]}-${1 + (this.hits % 2)}`,
@@ -174,7 +177,7 @@ export class DanceScene extends Minigame {
         n.done = true;
         n.sprite.destroy();
         this.combo = 0;
-        this.say('Miss', '#f08fb8');
+        this.say('Miss', UI.bad);
         chip.sfx('miss');
         this.updateHud();
       }

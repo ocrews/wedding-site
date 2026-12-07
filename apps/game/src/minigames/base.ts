@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from '../art';
 import { chip } from '../audio';
+import { num, UI } from '../theme';
 
 export interface MinigameData {
   look: AvatarLook;
@@ -17,8 +18,8 @@ export const VH = 160;
 export const TEXT: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: 'ui-monospace, Menlo, monospace',
   fontSize: '8px',
-  color: '#fbf7ee',
-  stroke: '#1d1a24',
+  color: UI.text,
+  stroke: UI.outline,
   strokeThickness: 2,
   align: 'center',
 };
@@ -108,8 +109,8 @@ export abstract class Minigame extends Phaser.Scene {
   protected showCard(message: string, then: () => void) {
     this.card?.destroy();
     const bg = this.add
-      .rectangle(VW / 2, VH / 2, VW - 40, 96, 0x1d1a24, 0.88)
-      .setStrokeStyle(1, 0xe8b84a);
+      .rectangle(VW / 2, VH / 2, VW - 40, 96, num(UI.panel), 0.88)
+      .setStrokeStyle(1, num(UI.border));
     const txt = this.add
       .text(VW / 2, VH / 2, message, { ...TEXT, wordWrap: { width: VW - 56 } })
       .setOrigin(0.5)

@@ -1,5 +1,8 @@
 import * as Phaser from 'phaser';
 import { chip } from '../audio';
+import { GAME_THEME, num, UI } from '../theme';
+
+const T = GAME_THEME.fishing;
 import { Minigame, TEXT, VH, VW } from './base';
 
 const LENGTH_S = 60;
@@ -51,26 +54,26 @@ export class FishingScene extends Minigame {
   }
 
   protected build() {
-    this.cameras.main.setBackgroundColor('#3f8fc9');
+    this.cameras.main.setBackgroundColor(T.water);
     const g = this.add.graphics();
     // shore + dock
-    g.fillStyle(0x68ad4f, 1).fillRect(0, 128, VW, 32);
-    g.fillStyle(0x559a42, 1).fillRect(0, 128, VW, 2);
-    g.fillStyle(0xd2a874, 1).fillRect(28, 112, 28, 48);
-    g.fillStyle(0xb48957, 1);
+    g.fillStyle(num(T.shore), 1).fillRect(0, 128, VW, 32);
+    g.fillStyle(num(T.shoreEdge), 1).fillRect(0, 128, VW, 2);
+    g.fillStyle(num(T.dock), 1).fillRect(28, 112, 28, 48);
+    g.fillStyle(num(T.dockSeam), 1);
     for (let y = 114; y < VH; y += 6) g.fillRect(28, y, 28, 1);
     // ripples
-    g.fillStyle(0x7cc0ea, 0.6);
+    g.fillStyle(num(T.ripple), 0.6);
     for (let i = 0; i < 24; i++) g.fillRect((i * 53) % 200, 10 + ((i * 37) % 100), 6, 1);
     this.heroTextures();
     this.add.image(42, 124, 'mg-hero-up-0').setScale(1.5).setOrigin(0.5, 1);
     this.line = this.add.graphics();
     this.bobber = this.add
-      .circle(42, 100, 3, 0xc8553d)
-      .setStrokeStyle(1, 0xffffff)
+      .circle(42, 100, 3, num(T.bobber))
+      .setStrokeStyle(1, num(UI.shine))
       .setVisible(false);
     this.bang = this.add
-      .text(0, 0, '!', { ...TEXT, fontSize: '14px', color: '#ffe08a' })
+      .text(0, 0, '!', { ...TEXT, fontSize: '14px', color: UI.great })
       .setOrigin(0.5, 1)
       .setResolution(4)
       .setVisible(false);
@@ -82,13 +85,13 @@ export class FishingScene extends Minigame {
       .setDepth(800);
 
     const frame = this.add
-      .rectangle(0, 0, 12, BAR_H, 0x1d1a24, 0.8)
+      .rectangle(0, 0, 12, BAR_H, num(UI.panel), 0.8)
       .setOrigin(0.5, 0)
-      .setStrokeStyle(1, 0xe8b84a);
-    this.zone = this.add.rectangle(0, 0, 10, ZONE_H, 0x7dff8a, 0.55).setOrigin(0.5, 0.5);
-    this.fishIcon = this.add.rectangle(0, 0, 8, 5, 0xe8b84a).setStrokeStyle(1, 0x1d1a24);
-    const meterBg = this.add.rectangle(10, BAR_H, 3, BAR_H, 0x1d1a24).setOrigin(0, 1);
-    this.meter = this.add.rectangle(10, BAR_H, 3, BAR_H, 0x7dff8a).setOrigin(0, 1);
+      .setStrokeStyle(1, num(UI.border));
+    this.zone = this.add.rectangle(0, 0, 10, ZONE_H, num(T.zone), 0.55).setOrigin(0.5, 0.5);
+    this.fishIcon = this.add.rectangle(0, 0, 8, 5, num(T.fish)).setStrokeStyle(1, num(UI.outline));
+    const meterBg = this.add.rectangle(10, BAR_H, 3, BAR_H, num(UI.panel)).setOrigin(0, 1);
+    this.meter = this.add.rectangle(10, BAR_H, 3, BAR_H, num(T.zone)).setOrigin(0, 1);
     this.bar = this.add
       .container(BAR_X, BAR_Y, [frame, this.zone, this.fishIcon, meterBg, this.meter])
       .setVisible(false);
@@ -197,7 +200,7 @@ export class FishingScene extends Minigame {
     this.hudText.setText(`${Math.ceil(left)}s   ${this.total} lb`);
     this.line.clear();
     if (this.bobber.visible) {
-      this.line.lineStyle(1, 0xfbf7ee, 0.7);
+      this.line.lineStyle(1, num(T.line), 0.7);
       this.line.lineBetween(46, 96, this.bobber.x, this.bobber.y);
     }
     if (left <= 0 && this.state !== 'reel') {
@@ -225,7 +228,7 @@ export class FishingScene extends Minigame {
     const zy = half + this.zoneY * (1 - 2 * half);
     const inZone = Math.abs(this.fishY - zy) <= half;
     this.progress += (inZone ? 0.4 : -0.28) * dt;
-    this.zone.setY(zy * BAR_H).setFillStyle(inZone ? 0x7dff8a : 0x45c9b6, 0.55);
+    this.zone.setY(zy * BAR_H).setFillStyle(inZone ? num(T.zone) : num(T.zoneOff), 0.55);
     this.fishIcon.setY(this.fishY * BAR_H);
     this.meter.setDisplaySize(3, Phaser.Math.Clamp(this.progress, 0, 1) * BAR_H);
 

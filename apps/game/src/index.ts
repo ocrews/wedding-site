@@ -7,6 +7,7 @@ import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import type { Outfit } from './art';
 import { chip } from './audio';
+import { PAL } from './theme';
 import type { MinigameData } from './minigames/base';
 import { CornholeScene } from './minigames/cornhole';
 import { DanceScene } from './minigames/dance';
@@ -78,7 +79,7 @@ export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
     parent,
     pixelArt: true,
     roundPixels: true,
-    backgroundColor: '#0f241b',
+    backgroundColor: PAL.forest,
     banner: false,
     audio: { noAudio: true },
     scale: { mode: Phaser.Scale.RESIZE, width: parent.clientWidth, height: parent.clientHeight },

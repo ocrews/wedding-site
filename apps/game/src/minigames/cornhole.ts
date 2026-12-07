@@ -1,5 +1,8 @@
 import * as Phaser from 'phaser';
 import { chip } from '../audio';
+import { GAME_THEME, num, UI } from '../theme';
+
+const T = GAME_THEME.cornhole;
 import { Minigame, TEXT, VH, VW } from './base';
 
 const BAGS = 8;
@@ -31,23 +34,23 @@ export class CornholeScene extends Minigame {
   }
 
   protected build() {
-    this.cameras.main.setBackgroundColor('#68ad4f');
+    this.cameras.main.setBackgroundColor(T.grass);
     const g = this.add.graphics();
-    g.fillStyle(0x559a42, 1);
+    g.fillStyle(num(T.fleck), 1);
     for (let i = 0; i < 60; i++) g.fillRect((i * 71) % VW, (i * 43) % VH, 2, 1);
     // board, slightly tilted look
-    g.fillStyle(0xb48957, 1).fillRect(BOARD.x - 1, BOARD.y + 2, BOARD.w + 2, BOARD.h);
-    g.fillStyle(0xd2a874, 1).fillRect(BOARD.x, BOARD.y, BOARD.w, BOARD.h);
-    g.fillStyle(0x2f8a55, 1).fillRect(BOARD.x, BOARD.y, BOARD.w, 8);
-    g.fillStyle(0x1d1a24, 1).fillCircle(HOLE.x, HOLE.y, HOLE.r);
+    g.fillStyle(num(T.boardEdge), 1).fillRect(BOARD.x - 1, BOARD.y + 2, BOARD.w + 2, BOARD.h);
+    g.fillStyle(num(T.board), 1).fillRect(BOARD.x, BOARD.y, BOARD.w, BOARD.h);
+    g.fillStyle(num(T.band), 1).fillRect(BOARD.x, BOARD.y, BOARD.w, 8);
+    g.fillStyle(num(T.hole), 1).fillCircle(HOLE.x, HOLE.y, HOLE.r);
     this.heroTextures();
     this.add.image(FROM.x, VH, 'mg-hero-up-0').setOrigin(0.5, 1).setScale(1.25);
     this.aimLine = this.add.graphics();
     const bg = this.add
-      .rectangle(0, 0, 8, 50, 0x1d1a24, 0.8)
+      .rectangle(0, 0, 8, 50, num(UI.panel), 0.8)
       .setOrigin(0, 1)
-      .setStrokeStyle(1, 0xe8b84a);
-    this.powerBar = this.add.rectangle(1, -1, 6, 0, 0xf08fb8).setOrigin(0, 1);
+      .setStrokeStyle(1, num(UI.border));
+    this.powerBar = this.add.rectangle(1, -1, 6, 0, num(T.power)).setOrigin(0, 1);
     this.powerBox = this.add.container(206, 140, [bg, this.powerBar]).setVisible(false);
     this.hudText = this.hud(4, 4);
     this.msg = this.add
@@ -93,7 +96,9 @@ export class CornholeScene extends Minigame {
     const a = this.angle + Phaser.Math.FloatBetween(-0.015, 0.015);
     const tx = FROM.x + Math.sin(a) * dist;
     const ty = FROM.y - Math.cos(a) * dist;
-    const bag = this.add.rectangle(FROM.x, FROM.y - 14, 6, 6, 0xc8553d).setStrokeStyle(1, 0x1d1a24);
+    const bag = this.add
+      .rectangle(FROM.x, FROM.y - 14, 6, 6, num(T.bag))
+      .setStrokeStyle(1, num(UI.outline));
     this.aimLine.clear();
     this.tweens.add({ targets: bag, x: tx, y: ty, duration: 600, ease: 'Sine.out' });
     this.tweens.add({ targets: bag, scale: 1.8, duration: 300, yoyo: true, ease: 'Sine.out' });
@@ -134,7 +139,7 @@ export class CornholeScene extends Minigame {
     }
     if (this.step !== 'flying') {
       this.aimLine.clear();
-      this.aimLine.lineStyle(1, 0xfbf7ee, 0.85);
+      this.aimLine.lineStyle(1, num(T.aim), 0.85);
       const len = 30;
       this.aimLine.lineBetween(
         FROM.x,

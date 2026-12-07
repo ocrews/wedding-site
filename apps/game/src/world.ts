@@ -106,53 +106,47 @@ export interface Npc {
   x: number;
   y: number;
   topic: Topic;
-  /** Main colour for the generated sprite. */
-  color: number;
   kind: 'person' | 'sign' | 'owl' | 'board' | 'booth' | 'cornhole' | 'jar';
 }
 
 export const NPCS: readonly Npc[] = [
-  { id: 'sign', name: 'Signpost', x: 58, y: 10, topic: 'welcome', color: 0x8b5a2b, kind: 'sign' },
+  { id: 'sign', name: 'Signpost', x: 58, y: 10, topic: 'welcome', kind: 'sign' },
   {
     id: 'host',
     name: 'Tent host',
     x: 25,
     y: 11,
     topic: 'schedule',
-    color: 0xe0b04a,
     kind: 'person',
   },
-  { id: 'dj', name: 'The DJ', x: 22, y: 10, topic: 'rsvp', color: 0xd97bd0, kind: 'person' },
+  { id: 'dj', name: 'The DJ', x: 22, y: 10, topic: 'rsvp', kind: 'person' },
   {
     id: 'stable',
     name: 'Stablehand',
     x: 37,
     y: 17,
     topic: 'travel',
-    color: 0x3fae7c,
     kind: 'person',
   },
-  { id: 'inn', name: 'Innkeeper', x: 57, y: 17, topic: 'stay', color: 0xc8553d, kind: 'person' },
-  { id: 'owl', name: 'Wise owl', x: 21, y: 30, topic: 'faq', color: 0x9b7653, kind: 'owl' },
+  { id: 'inn', name: 'Innkeeper', x: 57, y: 17, topic: 'stay', kind: 'person' },
+  { id: 'owl', name: 'Wise owl', x: 21, y: 30, topic: 'faq', kind: 'owl' },
   // G4: games, scores, trivia, photo booth
-  { id: 'board', name: 'Scoreboard', x: 56, y: 10, topic: 'scores', color: 0, kind: 'board' },
+  { id: 'board', name: 'Scoreboard', x: 56, y: 10, topic: 'scores', kind: 'board' },
   {
     id: 'quiz',
     name: 'Quizmaster',
     x: 18,
     y: 31,
     topic: 'trivia',
-    color: 0x7b4bb8,
     kind: 'person',
   },
-  { id: 'booth', name: 'Photo booth', x: 30, y: 9, topic: 'photo', color: 0, kind: 'booth' },
+  { id: 'booth', name: 'Photo booth', x: 30, y: 9, topic: 'photo', kind: 'booth' },
   {
     id: 'dancer',
     name: 'Dance captain',
     x: 19,
     y: 13,
     topic: 'play:dance',
-    color: 0x3fc1b0,
     kind: 'person',
   },
   {
@@ -161,7 +155,7 @@ export const NPCS: readonly Npc[] = [
     x: 50,
     y: 7,
     topic: 'play:fishing',
-    color: 0,
+
     kind: 'person',
   },
   {
@@ -170,10 +164,10 @@ export const NPCS: readonly Npc[] = [
     x: 45,
     y: 26,
     topic: 'play:cornhole',
-    color: 0,
+
     kind: 'cornhole',
   },
-  { id: 'jar', name: 'Firefly jar', x: 30, y: 38, topic: 'play:fireflies', color: 0, kind: 'jar' },
+  { id: 'jar', name: 'Firefly jar', x: 30, y: 38, topic: 'play:fireflies', kind: 'jar' },
 ];
 
 /** Things lying around: picked up by walking onto them (not solid). */

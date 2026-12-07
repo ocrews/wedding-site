@@ -1,6 +1,9 @@
 import * as Phaser from 'phaser';
 import type { Dir } from '../art';
 import { chip } from '../audio';
+import { GAME_THEME, num } from '../theme';
+
+const T = GAME_THEME.fireflies;
 import { Minigame, TEXT, VH, VW } from './base';
 
 const LENGTH_S = 45;
@@ -38,13 +41,13 @@ export class FirefliesScene extends Minigame {
   }
 
   protected build() {
-    this.cameras.main.setBackgroundColor('#13261f');
+    this.cameras.main.setBackgroundColor(T.sky);
     const g = this.add.graphics();
     for (let i = 0; i < 140; i++) {
-      g.fillStyle([0x1f3a2c, 0x2a4a35, 0x183026][i % 3]!, 1);
+      g.fillStyle(num(T.grass[i % 3]!), 1);
       g.fillRect((i * 97) % VW, (i * 61) % VH, 2, 2);
     }
-    g.fillStyle(0xfbf7ee, 0.8);
+    g.fillStyle(num(T.star), 0.8);
     for (let i = 0; i < 14; i++) g.fillRect((i * 131) % VW, (i * 29) % 30, 1, 1);
     this.heroTextures();
     this.hero = this.add
@@ -72,8 +75,8 @@ export class FirefliesScene extends Minigame {
       i++
     )
       ({ x, y } = pick());
-    const glow = this.add.circle(x, y, 5, 0xffe08a, 0.25).setDepth(40);
-    const dot = this.add.rectangle(x, y, 2, 2, 0xf6d84e).setDepth(41);
+    const glow = this.add.circle(x, y, 5, num(T.glow), 0.25).setDepth(40);
+    const dot = this.add.rectangle(x, y, 2, 2, num(T.fly)).setDepth(41);
     const a = Math.random() * Math.PI * 2;
     this.flies.push({
       x,
@@ -146,7 +149,7 @@ export class FirefliesScene extends Minigame {
         this.caught++;
         chip.sfx('pickup');
         const spark = this.add
-          .text(f.x, f.y, '+1', { ...TEXT, color: '#ffe08a' })
+          .text(f.x, f.y, '+1', { ...TEXT, color: T.glow })
           .setOrigin(0.5)
           .setResolution(4);
         this.tweens.add({

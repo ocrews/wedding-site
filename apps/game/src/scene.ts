@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from './art';
 import { chip } from './audio';
+import { UI } from './theme';
 import {
   COUPLE_SPOTS,
   GNOMES,
@@ -358,7 +359,6 @@ export class WorldScene extends Phaser.Scene {
         x: spot.x,
         y: spot.y,
         topic: 'couple',
-        color: 0,
         kind: 'person',
         message: m.message,
       });
@@ -382,7 +382,6 @@ export class WorldScene extends Phaser.Scene {
         x: spot.x,
         y: spot.y,
         topic: 'guest',
-        color: 0,
         kind: 'person',
         ...(o.message ? { message: o.message } : {}),
       });
@@ -415,8 +414,8 @@ export class WorldScene extends Phaser.Scene {
       .text(0, 0, '!', {
         fontFamily: 'monospace',
         fontSize: '12px',
-        color: '#ffe08a',
-        stroke: '#1d1a24',
+        color: UI.great,
+        stroke: UI.outline,
         strokeThickness: 3,
       })
       .setOrigin(0.5, 1)
