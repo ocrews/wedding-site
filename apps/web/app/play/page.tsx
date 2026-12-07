@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { AvatarLook } from '@wedding/schema/avatar';
+import type { GameProgress } from '@wedding/schema/game';
 import type { ContentSection, Household } from '../_guest/types';
 import { type Couple, type Other, PlayClient, type Player } from './play-client';
 
@@ -83,6 +84,7 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
           look: AvatarLook | null;
           message: string | null;
           messageStatus: Player['messageStatus'];
+          progress: GameProgress;
         }[];
         others: Other[];
       }
@@ -100,6 +102,7 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
         look: g.look,
         message: g.message,
         messageStatus: g.messageStatus,
+        progress: g.progress,
       }))}
       couple={game.couple}
       others={game.others}

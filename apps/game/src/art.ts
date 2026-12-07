@@ -5,60 +5,11 @@
  */
 import { type AvatarLook, HAIR_COLORS, OUTFIT_COLORS, SKIN_TONES } from '@wedding/schema/avatar';
 
-export type Ctx = CanvasRenderingContext2D;
+import type { UnlockId } from '@wedding/schema/game';
+import { PAL } from './theme';
 
-export const PAL = {
-  ink: '#1d1a24',
-  shadow: 'rgba(16,24,18,0.28)',
-  meadow: '#4a8c3f',
-  meadowDark: '#3a7433',
-  meadowLight: '#69a852',
-  lawn: '#68ad4f',
-  lawnDark: '#559a42',
-  lawnLight: '#86c464',
-  path: '#a6cc72',
-  pathDark: '#8fb95e',
-  gravel: '#bdb3a0',
-  gravelDark: '#9d9482',
-  gravelLight: '#d8d0bd',
-  road: '#4f4f57',
-  roadDark: '#42424a',
-  roadLine: '#e8c15a',
-  water: '#3f8fc9',
-  waterLight: '#7cc0ea',
-  waterDark: '#2f73a8',
-  plank: '#d2a874',
-  plankDark: '#b48957',
-  plankLight: '#e3bf8d',
-  canvas: '#f6efdf',
-  gold: '#e8b84a',
-  goldLight: '#ffe08a',
-  leaf: '#2f6b33',
-  leafMid: '#3f8a3e',
-  leafLight: '#5aa64c',
-  leafHi: '#8ccf62',
-  bark: '#6e4626',
-  barkDark: '#4f311a',
-  roof: '#b5452f',
-  roofDark: '#8c3322',
-  roofLight: '#d0624a',
-  wall: '#c95a3e',
-  trim: '#f6efdf',
-  door: '#2f8a55',
-  doorDark: '#216641',
-  stone: '#9a968e',
-  stoneDark: '#7a766f',
-  stoneLight: '#c4c0b6',
-  hay: '#e2c160',
-  hayDark: '#bf9d3d',
-  white: '#ffffff',
-  pink: '#f08fb8',
-  yellow: '#f6d84e',
-  violet: '#8a55c8',
-  magenta: '#e07fd6',
-  teal: '#45c9b6',
-  neon: '#7dff8a',
-};
+export { PAL };
+export type Ctx = CanvasRenderingContext2D;
 
 /** Deterministic noise so the map looks the same on every load. */
 export function rng(seed: number) {
@@ -220,8 +171,8 @@ export function danceTile(c: Ctx, phase: number) {
     for (let x = 0; x < 2; x++) {
       const col = colors[(x + y * 2 + phase) % colors.length]!;
       px(c, x * 8, y * 8, col, 8, 8);
-      px(c, x * 8, y * 8, 'rgba(255,255,255,0.25)', 8, 1);
-      px(c, x * 8, y * 8 + 7, 'rgba(0,0,0,0.2)', 8, 1);
+      px(c, x * 8, y * 8, PAL.tileHi, 8, 1);
+      px(c, x * 8, y * 8 + 7, PAL.tileLo, 8, 1);
     }
 }
 
@@ -311,7 +262,7 @@ export function tentPole(c: Ctx) {
   px(c, 6, 2, PAL.goldLight, 5, 3);
   outline(c);
   c.globalCompositeOperation = 'destination-over';
-  ellipse(c, 8, 3, 5, 4, 'rgba(255,224,138,0.35)');
+  ellipse(c, 8, 3, 5, 4, PAL.glowWarm);
   ellipse(c, 8, 14, 4, 1, PAL.shadow);
   c.globalCompositeOperation = 'source-over';
 }
@@ -325,7 +276,7 @@ export function stringLights(c: Ctx, x0: number, y0: number, x1: number, y1: num
     const sag = Math.sin(t * Math.PI) * 4;
     const x = x0 + (x1 - x0) * t;
     const y = y0 + (y1 - y0) * t + (x0 !== x1 ? sag : 0);
-    px(c, x, y, 'rgba(29,26,36,0.6)');
+    px(c, x, y, PAL.inkSoft);
     if (i % 6 === 3)
       px(
         c,
@@ -341,10 +292,10 @@ export function stringLights(c: Ctx, x0: number, y0: number, x1: number, y1: num
 export function djBooth(c: Ctx, w: number) {
   const W = w * 16;
   px(c, 1, 3, PAL.ink, W - 2, 12);
-  px(c, 2, 4, '#2b2440', W - 4, 10);
+  px(c, 2, 4, PAL.boothPanel, W - 4, 10);
   px(c, 2, 4, PAL.violet, W - 4, 1);
   for (const x of [3, W - 10]) {
-    px(c, x, 5, '#111111', 7, 8);
+    px(c, x, 5, PAL.speaker, 7, 8);
     ellipse(c, x + 3, 9, 2, 2, PAL.stoneDark);
   }
   ellipse(c, W / 2 - 6, 8, 3, 2, PAL.stone);
@@ -434,9 +385,9 @@ export function signpost(c: Ctx) {
 export const DIRS = ['down', 'left', 'right', 'up'] as const;
 export type Dir = (typeof DIRS)[number];
 export const CHAR_W = 16;
-export const CHAR_H = 24;
-/** Characters are drawn 2px lower than the canvas top so hats and buns fit. */
-const Y0 = 2;
+export const CHAR_H = 28;
+/** Characters are drawn 6px lower than the canvas top so tall hats fit. */
+const Y0 = 6;
 
 export interface Outfit {
   /** Wedding outfit replaces the everyday clothes. */
@@ -461,8 +412,8 @@ export function character(c: Ctx, look: AvatarLook, dir: Dir, frame: number, out
   let bottom: string = OUTFIT_COLORS[look.bottom] ?? OUTFIT_COLORS[2];
   const suit = outfit.wedding === 'suit';
   const dress = outfit.wedding === 'dress';
-  if (suit) top = bottom = '#2b2b33';
-  if (dress) top = bottom = '#fbf7ee';
+  if (suit) top = bottom = PAL.suit;
+  if (dress) top = bottom = PAL.cream;
   const broad = look.build === 'broad';
   const bx = broad ? 3 : 4;
   const bw = broad ? 10 : 8;
@@ -486,8 +437,8 @@ export function character(c: Ctx, look: AvatarLook, dir: Dir, frame: number, out
   px(c, bx, 10, top, bw, 6);
   px(c, bx, 10, shade(top, 1.15), bw, 1);
   if (suit) {
-    px(c, 7, 10, '#fbf7ee', 2, 4);
-    px(c, 7, 11, '#c0392b', 2, 1);
+    px(c, 7, 10, PAL.cream, 2, 4);
+    px(c, 7, 11, PAL.red, 2, 1);
   }
   if (side) {
     const ax = dir === 'left' ? 7 + step : 7 - step;
@@ -506,8 +457,8 @@ export function character(c: Ctx, look: AvatarLook, dir: Dir, frame: number, out
   if (dir === 'down') {
     px(c, 6, 5, PAL.ink, 1, 2);
     px(c, 9, 5, PAL.ink, 1, 2);
-    px(c, 5, 7, 'rgba(240,143,184,0.6)', 1, 1);
-    px(c, 10, 7, 'rgba(240,143,184,0.6)', 1, 1);
+    px(c, 5, 7, PAL.blush, 1, 1);
+    px(c, 10, 7, PAL.blush, 1, 1);
   } else if (side) {
     px(c, dir === 'left' ? 5 : 10, 5, PAL.ink, 1, 2);
   }
@@ -571,12 +522,12 @@ export function character(c: Ctx, look: AvatarLook, dir: Dir, frame: number, out
     else {
       px(c, 5, 4, PAL.ink, 3, 3);
       px(c, 8, 4, PAL.ink, 3, 3);
-      px(c, 6, 5, '#cfe8f5', 1, 1);
-      px(c, 9, 5, '#cfe8f5', 1, 1);
+      px(c, 6, 5, PAL.glass, 1, 1);
+      px(c, 9, 5, PAL.glass, 1, 1);
     }
   }
   // veil, accessories
-  if (dress && dir !== 'down') px(c, 3, 0, 'rgba(255,255,255,0.8)', 10, 10);
+  if (dress && dir !== 'down') px(c, 3, 0, PAL.veil, 10, 10);
   const acc = look.accessory;
   if (acc === 'flowercrown' || dress) {
     for (let x = 4; x <= 11; x++)
@@ -591,13 +542,19 @@ export function character(c: Ctx, look: AvatarLook, dir: Dir, frame: number, out
   } else if (acc === 'glowsticks') {
     const gx = side ? (dir === 'left' ? 6 : 9) : bx + bw;
     px(c, gx + 1, 12, PAL.neon, 1, 5);
+  } else {
+    earned(c, acc, dir, side, bx + bw);
   }
   c.restore();
   outline(c);
   c.globalCompositeOperation = 'destination-over';
   if (acc === 'glowsticks') {
     const gx = side ? (dir === 'left' ? 6 : 9) : bx + bw;
-    px(c, gx, 13 + Y0, 'rgba(125,255,138,0.4)', 3, 6);
+    px(c, gx, 13 + Y0, PAL.neonGlow, 3, 6);
+  }
+  if (acc === 'fireflyjar' || acc === 'lantern') {
+    const gx = side ? (dir === 'left' ? 5 : 8) : bx + bw - 1;
+    ellipse(c, gx + 2, 15 + Y0, 4, 4, PAL.glowWarm);
   }
   ellipse(c, 8, 21 + Y0, 5, 1, PAL.shadow);
   c.globalCompositeOperation = 'source-over';
@@ -620,19 +577,223 @@ export function npcLook(seed: number): AvatarLook {
 }
 
 export function owl(c: Ctx) {
-  ellipse(c, 8, 15, 6, 7, '#9b7653');
-  ellipse(c, 8, 17, 4, 5, '#e2cda6');
+  ellipse(c, 8, 15, 6, 7, PAL.owl);
+  ellipse(c, 8, 17, 4, 5, PAL.owlBelly);
   ellipse(c, 5, 11, 3, 3, PAL.white);
   ellipse(c, 11, 11, 3, 3, PAL.white);
   px(c, 5, 11, PAL.ink, 2, 2);
   px(c, 11, 11, PAL.ink, 2, 2);
   px(c, 7, 14, PAL.gold, 2, 2);
-  px(c, 3, 7, '#9b7653', 2, 3);
-  px(c, 11, 7, '#9b7653', 2, 3);
+  px(c, 3, 7, PAL.owl, 2, 3);
+  px(c, 11, 7, PAL.owl, 2, 3);
   px(c, 6, 22, PAL.gold, 1, 1);
   px(c, 9, 22, PAL.gold, 1, 1);
   outline(c);
   c.globalCompositeOperation = 'destination-over';
   ellipse(c, 8, 23, 5, 1, PAL.shadow);
   c.globalCompositeOperation = 'source-over';
+}
+
+/** How an earned accessory is drawn. Head items sit on the hair; held items by the right hand. */
+type Pose = { dir: Dir; side: boolean; front: boolean; hx: number };
+
+/** One drawing per earned accessory (G4), keyed by UNLOCKS in @wedding/schema/game. */
+export const EARNED: Record<UnlockId, (c: Ctx, p: Pose) => void> = {
+  partyhat: (c) => {
+    px(c, 7, -5, PAL.white, 2, 1);
+    px(c, 7, -4, PAL.pink, 2, 1);
+    px(c, 6, -3, PAL.yellow, 4, 1);
+    px(c, 6, -2, PAL.pink, 4, 1);
+    px(c, 5, -1, PAL.teal, 6, 1);
+    px(c, 5, 0, PAL.pink, 6, 1);
+  },
+  buckethat: (c) => {
+    px(c, 3, 1, PAL.khakiDark, 10, 1);
+    px(c, 5, -2, PAL.khaki, 6, 3);
+    px(c, 5, 0, PAL.khakiBand, 6, 1);
+  },
+  shades: (c, { dir, side, front }) => {
+    if (!front) return;
+    if (side) px(c, dir === 'left' ? 4 : 9, 4, PAL.ink, 3, 2);
+    else {
+      px(c, 4, 4, PAL.ink, 8, 1);
+      px(c, 5, 5, PAL.ink, 3, 1);
+      px(c, 8, 5, PAL.ink, 3, 1);
+      px(c, 5, 4, PAL.lens, 1, 1);
+      px(c, 8, 4, PAL.lens, 1, 1);
+    }
+  },
+  crown: (c, { front }) => {
+    px(c, 5, -1, PAL.gold, 6, 2);
+    px(c, 5, -2, PAL.gold, 1, 1);
+    px(c, 7, -3, PAL.goldLight, 2, 2);
+    px(c, 10, -2, PAL.gold, 1, 1);
+    if (front) px(c, 7, -1, PAL.roof, 2, 1);
+  },
+  headphones: (c, { dir, side }) => {
+    px(c, 4, -1, PAL.ink, 8, 1);
+    if (side) px(c, dir === 'left' ? 8 : 5, 3, PAL.magenta, 3, 3);
+    else {
+      px(c, 3, 3, PAL.magenta, 2, 4);
+      px(c, 11, 3, PAL.magenta, 2, 4);
+    }
+  },
+  cowboyhat: (c) => {
+    px(c, 2, 1, PAL.bark, 12, 1);
+    px(c, 2, 0, PAL.bark, 1, 1);
+    px(c, 13, 0, PAL.bark, 1, 1);
+    px(c, 5, -2, PAL.bark, 6, 3);
+    px(c, 7, -2, PAL.barkDark, 2, 1);
+    px(c, 5, 0, PAL.gold, 6, 1);
+  },
+  gnomehat: (c) => {
+    px(c, 9, -6, PAL.roof, 1, 1);
+    px(c, 8, -5, PAL.roof, 2, 1);
+    px(c, 7, -4, PAL.roof, 3, 1);
+    px(c, 6, -3, PAL.roof, 4, 1);
+    px(c, 5, -2, PAL.roof, 6, 1);
+    px(c, 4, -1, PAL.roofLight, 8, 2);
+  },
+  mushroomcap: (c) => {
+    ellipse(c, 8, -1, 6, 2, PAL.roof);
+    px(c, 3, 1, PAL.stem, 10, 1);
+    px(c, 5, -2, PAL.white, 2, 1);
+    px(c, 9, -3, PAL.white, 1, 1);
+    px(c, 11, -1, PAL.white, 1, 1);
+  },
+  fireflyjar: (c, { hx }) => {
+    px(c, hx, 13, PAL.glass, 3, 4);
+    px(c, hx, 12, PAL.bark, 3, 1);
+    px(c, hx + 1, 14, PAL.goldLight, 1, 1);
+    px(c, hx + 2, 15, PAL.yellow, 1, 1);
+  },
+  lantern: (c, { hx }) => {
+    px(c, hx + 1, 11, PAL.ink, 1, 1);
+    px(c, hx, 12, PAL.ink, 3, 1);
+    px(c, hx, 13, PAL.goldLight, 3, 3);
+    px(c, hx, 16, PAL.ink, 3, 1);
+  },
+};
+
+function earned(c: Ctx, acc: string, dir: Dir, side: boolean, handX: number) {
+  const draw = EARNED[acc as UnlockId];
+  if (!draw) return;
+  draw(c, { dir, side, front: dir !== 'up', hx: side ? (dir === 'left' ? 6 : 9) : handX });
+}
+
+/** 16×16 pickups and stations (G4). */
+export function gnome(c: Ctx) {
+  px(c, 7, 1, PAL.roof, 2, 1);
+  px(c, 6, 2, PAL.roof, 4, 2);
+  px(c, 5, 4, PAL.roof, 6, 2);
+  px(c, 6, 6, PAL.gnomeFace, 4, 2);
+  px(c, 5, 8, PAL.white, 6, 3);
+  px(c, 5, 11, PAL.denim, 6, 3);
+  px(c, 5, 14, PAL.barkDark, 2, 1);
+  px(c, 9, 14, PAL.barkDark, 2, 1);
+  outline(c);
+}
+
+export function mushroom(c: Ctx) {
+  ellipse(c, 8, 8, 6, 3, PAL.violet);
+  px(c, 5, 6, PAL.white, 2, 1);
+  px(c, 10, 7, PAL.white, 1, 1);
+  px(c, 8, 5, PAL.teal, 1, 1);
+  px(c, 7, 10, PAL.stem, 2, 4);
+  outline(c);
+}
+
+export function questItem(c: Ctx, kind: 'lantern' | 'record' | 'apple') {
+  if (kind === 'lantern') {
+    px(c, 7, 3, PAL.ink, 2, 1);
+    px(c, 5, 4, PAL.ink, 6, 1);
+    px(c, 5, 5, PAL.goldLight, 6, 6);
+    px(c, 7, 6, PAL.white, 2, 3);
+    px(c, 5, 11, PAL.ink, 6, 1);
+  } else if (kind === 'record') {
+    ellipse(c, 8, 8, 6, 6, PAL.ink);
+    ellipse(c, 8, 8, 2, 2, PAL.magenta);
+    px(c, 5, 5, PAL.vinylShine, 2, 1);
+  } else {
+    ellipse(c, 8, 9, 4, 4, PAL.roof);
+    px(c, 8, 3, PAL.bark, 1, 3);
+    px(c, 9, 4, PAL.leafLight, 2, 1);
+    px(c, 6, 7, PAL.roofLight, 1, 2);
+  }
+  outline(c);
+}
+
+export function scoreboard(c: Ctx) {
+  px(c, 3, 10, PAL.bark, 2, 6);
+  px(c, 11, 10, PAL.bark, 2, 6);
+  px(c, 1, 2, PAL.barkDark, 14, 9);
+  px(c, 2, 3, PAL.ink, 12, 7);
+  px(c, 3, 4, PAL.goldLight, 4, 1);
+  px(c, 3, 6, PAL.neon, 6, 1);
+  px(c, 3, 8, PAL.pink, 3, 1);
+  px(c, 10, 4, PAL.gold, 3, 3);
+  outline(c);
+}
+
+/** 16×28 (character-sized) photo booth with a curtain. */
+export function photoBooth(c: Ctx) {
+  px(c, 1, 4, PAL.violet, 14, 22);
+  px(c, 1, 4, PAL.magenta, 14, 2);
+  px(c, 3, 8, PAL.roof, 10, 16);
+  for (let x = 4; x < 13; x += 3) px(c, x, 8, PAL.roofDark, 1, 16);
+  px(c, 4, 1, PAL.goldLight, 8, 3);
+  px(c, 5, 2, PAL.ink, 6, 1);
+  outline(c);
+  c.globalCompositeOperation = 'destination-over';
+  ellipse(c, 8, 26, 7, 1, PAL.shadow);
+  c.globalCompositeOperation = 'source-over';
+}
+
+export function cornholeBoard(c: Ctx) {
+  px(c, 2, 2, PAL.plankDark, 12, 13);
+  px(c, 3, 2, PAL.plank, 10, 12);
+  px(c, 3, 2, PAL.door, 10, 3);
+  ellipse(c, 8, 5, 2, 2, PAL.ink);
+  px(c, 6, 10, PAL.roof, 3, 2);
+  outline(c);
+}
+
+export function fireflyJar(c: Ctx) {
+  px(c, 7, 9, PAL.bark, 2, 7);
+  px(c, 4, 2, PAL.bark, 8, 1);
+  px(c, 4, 3, PAL.glass, 8, 7);
+  px(c, 6, 5, PAL.goldLight, 1, 1);
+  px(c, 9, 7, PAL.yellow, 1, 1);
+  px(c, 7, 8, PAL.goldLight, 1, 1);
+  outline(c);
+}
+
+/** A tiny speech-bubble icon for emotes (12×12). */
+export function emoteIcon(c: Ctx, kind: 'wave' | 'dance' | 'cheer' | 'heart') {
+  px(c, 1, 1, PAL.white, 10, 8);
+  px(c, 3, 9, PAL.white, 2, 2);
+  if (kind === 'heart') {
+    px(c, 3, 3, PAL.pink, 2, 2);
+    px(c, 7, 3, PAL.pink, 2, 2);
+    px(c, 3, 4, PAL.pink, 6, 2);
+    px(c, 4, 6, PAL.pink, 4, 1);
+    px(c, 5, 7, PAL.pink, 2, 1);
+  } else if (kind === 'wave') {
+    px(c, 4, 3, PAL.skin, 4, 4);
+    px(c, 4, 2, PAL.skin, 1, 1);
+    px(c, 6, 2, PAL.skin, 1, 1);
+    px(c, 8, 4, PAL.skin, 1, 2);
+  } else if (kind === 'dance') {
+    px(c, 3, 3, PAL.violet, 1, 4);
+    px(c, 3, 3, PAL.violet, 3, 1);
+    px(c, 5, 3, PAL.violet, 1, 3);
+    px(c, 2, 6, PAL.violet, 2, 2);
+    px(c, 7, 4, PAL.teal, 1, 3);
+    px(c, 6, 6, PAL.teal, 2, 2);
+  } else {
+    px(c, 5, 2, PAL.gold, 2, 5);
+    px(c, 3, 4, PAL.gold, 6, 1);
+    px(c, 5, 8, PAL.gold, 2, 1);
+  }
+  outline(c);
 }

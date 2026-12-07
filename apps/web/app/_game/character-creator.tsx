@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { character, DIRS } from '@wedding/game/art';
+import { CHAR_H, CHAR_W, character, DIRS } from '@wedding/game/art';
 import {
   ACCESSORIES,
   type AvatarLook,
@@ -13,6 +13,7 @@ import {
   OUTFIT_COLORS,
   SKIN_TONES,
 } from '@wedding/schema/avatar';
+import { BASE_ACCESSORIES, UNLOCKS, type UnlockId } from '@wedding/schema/game';
 
 // Simple, recognizable character creator. Used by guests on /play and by admin for the couple.
 
@@ -33,6 +34,7 @@ const LABELS: Record<string, string> = {
   flowercrown: 'Flower crown',
   hat: 'Hat',
   bowtie: 'Bow tie',
+  ...Object.fromEntries(Object.entries(UNLOCKS).map(([id, u]) => [id, u.name])),
 };
 
 export function Preview({
@@ -54,19 +56,19 @@ export function Preview({
     c.clearRect(0, 0, cv.width, cv.height);
     dirs.forEach((d, i) => {
       const tmp = document.createElement('canvas');
-      tmp.width = 16;
-      tmp.height = 24;
+      tmp.width = CHAR_W;
+      tmp.height = CHAR_H;
       const t = tmp.getContext('2d', { willReadFrequently: true })!;
       character(t, look, d, 0, outfit);
       c.imageSmoothingEnabled = false;
-      c.drawImage(tmp, i * 18 * scale, 0, 16 * scale, 24 * scale);
+      c.drawImage(tmp, i * (CHAR_W + 2) * scale, 0, CHAR_W * scale, CHAR_H * scale);
     });
   }, [look, outfit, scale, dirs]);
   return (
     <canvas
       ref={ref}
-      width={dirs.length * 18 * scale}
-      height={24 * scale}
+      width={dirs.length * (CHAR_W + 2) * scale}
+      height={CHAR_H * scale}
       className="[image-rendering:pixelated]"
       role="img"
       aria-label="Character preview"
@@ -93,14 +95,19 @@ export function CharacterCreator({
   onSave,
   saveLabel = 'Save character',
   busy = false,
+  unlocked,
   children,
 }: {
   initial?: AvatarLook | null;
   onSave: (look: AvatarLook) => void;
   saveLabel?: string;
   busy?: boolean;
+  /** Earned accessories. Omit to allow every accessory (the couple, in admin). */
+  unlocked?: readonly string[];
   children?: React.ReactNode;
 }) {
+  const canWear = (a: string) =>
+    !unlocked || (BASE_ACCESSORIES as readonly string[]).includes(a) || unlocked.includes(a);
   const [look, setLook] = useState<AvatarLook>(initial ?? DEFAULT_LOOK);
   const set = <K extends keyof AvatarLook>(k: K, v: AvatarLook[K]) =>
     setLook((l) => ({ ...l, [k]: v }));
@@ -156,7 +163,25 @@ export function CharacterCreator({
           Glasses
         </button>
       </Row>
-      <Row label="Accessory">{options('accessory', ACCESSORIES)}</Row>
+      <Row label="Accessory">
+        {options(
+          'accessory',
+          ACCESSORIES.filter((a) => canWear(a)),
+        )}
+      </Row>
+      {unlocked && ACCESSORIES.some((a) => !canWear(a)) && (
+        <Row label="Earn in the game">
+          {ACCESSORIES.filter((a) => !canWear(a)).map((a) => (
+            <span
+              key={a}
+              className="rounded-full border border-dashed border-line px-3 py-1 text-xs text-muted"
+              title={UNLOCKS[a as UnlockId].how}
+            >
+              🔒 {LABELS[a]} · {UNLOCKS[a as UnlockId].how}
+            </span>
+          ))}
+        </Row>
+      )}
       {children}
       <button
         type="button"

@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./db": "./src/db/schema.ts",
     "./content": "./src/content.ts",
-    "./avatar": "./src/avatar.ts"
+    "./avatar": "./src/avatar.ts",
+    "./game": "./src/game.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

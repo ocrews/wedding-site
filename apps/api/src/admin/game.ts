@@ -1,9 +1,19 @@
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { coupleSchema } from '@wedding/schema/avatar';
-import { auditLog, avatars, gameSettings, guests, households } from '@wedding/schema/db';
+import {
+  auditLog,
+  avatars,
+  gameScores,
+  gameSettings,
+  guests,
+  households,
+  triviaQuestions,
+} from '@wedding/schema/db';
+import { GAME_IDS, TRIVIA_MAX, triviaSchema } from '@wedding/schema/game';
+import { readBoards } from '../game/play.js';
 import { readCouple, readWeddingMode } from '../game/data.js';
 
 /** Admin: the couple's characters + wedding mode (ADR-0009). Behind requireAdmin. */
@@ -142,5 +152,106 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
       });
     });
     return { weddingMode: b.data.weddingMode };
+  });
+
+  const audit = (
+    req: FastifyRequest,
+    tx: Pick<NodePgDatabase, 'insert'>,
+    entity: string,
+    entityId: string,
+    action: string,
+  ) =>
+    tx.insert(auditLog).values({
+      actorType: 'admin',
+      actorId: String(req.admin?.githubUserId ?? ''),
+      entity,
+      entityId,
+      action,
+      requestId: req.id,
+    });
+
+  // ------------------------------------------------------------ trivia (G4)
+  const listTrivia = () =>
+    db
+      .select()
+      .from(triviaQuestions)
+      .orderBy(asc(triviaQuestions.sort), asc(triviaQuestions.createdAt));
+  const idParam = z.object({ id: z.uuid() });
+  const checkAnswer = (reply: FastifyReply, v: { choices: string[]; answer: number }) =>
+    v.answer >= v.choices.length
+      ? reply.code(400).send({
+          error: 'invalid_request',
+          message: 'The right answer must be one of the choices.',
+        })
+      : null;
+
+  app.get('/admin/game/trivia', pre, async () => ({ questions: await listTrivia() }));
+
+  app.post('/admin/game/trivia', pre, async (req, reply) => {
+    const b = triviaSchema.safeParse(req.body);
+    if (!b.success) return bad(reply, b.error);
+    if (checkAnswer(reply, b.data)) return reply;
+    const [{ n } = { n: 0 }] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(triviaQuestions);
+    if (n >= 50)
+      return reply.code(409).send({ error: 'too_many', message: 'That’s plenty of questions!' });
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(triviaQuestions)
+        .values({ ...b.data, sort: n })
+        .returning({ id: triviaQuestions.id });
+      await audit(req, tx, 'trivia', row!.id, 'create');
+    });
+    return reply.code(201).send({ questions: await listTrivia() });
+  });
+
+  app.put('/admin/game/trivia/:id', pre, async (req, reply) => {
+    const p = idParam.safeParse(req.params);
+    if (!p.success) return bad(reply, p.error);
+    const b = triviaSchema.extend({ sort: z.number().int().min(0).max(1000) }).safeParse(req.body);
+    if (!b.success) return bad(reply, b.error);
+    if (checkAnswer(reply, b.data)) return reply;
+    const ok = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(triviaQuestions)
+        .set({ ...b.data, updatedAt: new Date() })
+        .where(eq(triviaQuestions.id, p.data.id))
+        .returning({ id: triviaQuestions.id });
+      if (row) await audit(req, tx, 'trivia', row.id, 'update');
+      return !!row;
+    });
+    if (!ok) return reply.code(404).send({ error: 'not_found' });
+    return { questions: await listTrivia() };
+  });
+
+  app.delete('/admin/game/trivia/:id', pre, async (req, reply) => {
+    const p = idParam.safeParse(req.params);
+    if (!p.success) return bad(reply, p.error);
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .delete(triviaQuestions)
+        .where(eq(triviaQuestions.id, p.data.id))
+        .returning({ id: triviaQuestions.id });
+      if (row) await audit(req, tx, 'trivia', row.id, 'delete');
+    });
+    return { questions: await listTrivia() };
+  });
+
+  // ------------------------------------------------------------ leaderboards (G4)
+  app.get('/admin/game/leaderboard', pre, async () => ({
+    boards: await readBoards(db),
+    triviaMax: TRIVIA_MAX,
+  }));
+
+  /** Clear one game's scores (e.g. after testing). Unlocks are kept. */
+  app.post('/admin/game/scores/reset', pre, async (req, reply) => {
+    const b = z.object({ game: z.enum(GAME_IDS as [string, ...string[]]) }).safeParse(req.body);
+    if (!b.success) return bad(reply, b.error);
+    await db.transaction(async (tx) => {
+      await tx.delete(gameScores).where(eq(gameScores.game, b.data.game));
+      await audit(req, tx, 'game_scores', b.data.game, 'reset');
+    });
+    return { boards: await readBoards(db) };
   });
 }

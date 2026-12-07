@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { COUPLE_SPOTS, HEIGHT, isSolid, MAP, NPCS, SPAWN, TILES, WIDTH } from './world';
+import { MAP_GNOME_IDS, QUEST_IDS, QUESTS, SCENE_GAME_IDS } from '@wedding/schema/game';
+import {
+  COUPLE_SPOTS,
+  GNOMES,
+  HEIGHT,
+  isSolid,
+  MAP,
+  NPCS,
+  PICKUPS,
+  QUEST_ITEMS,
+  SPAWN,
+  TILES,
+  WIDTH,
+} from './world';
 
 /** Every tile reachable on foot from the spawn point (4-way). */
 function reachable() {
@@ -105,5 +118,32 @@ describe('world map', () => {
         ].some(([dx, dy]) => seen.has(`${n.x + dx!},${n.y + dy!}`)),
       ).toBe(true);
     expect(seen.has('14,32')).toBe(true);
+  });
+
+  it('every pickup lies on walkable, reachable ground, one per tile, matching the shared ids', () => {
+    const r = reachable();
+    const at = new Set<string>();
+    for (const p of PICKUPS) {
+      expect(isSolid(p.x, p.y), p.id).toBe(false);
+      expect(r.has(`${p.x},${p.y}`), `${p.id} unreachable`).toBe(true);
+      expect(at.has(`${p.x},${p.y}`), `${p.id} overlaps`).toBe(false);
+      at.add(`${p.x},${p.y}`);
+    }
+    expect(GNOMES.map((g) => g.id)).toEqual(MAP_GNOME_IDS);
+    expect(Object.keys(QUEST_ITEMS).sort()).toEqual([...QUEST_IDS].sort());
+  });
+
+  it('every scene minigame has a station, and every quest giver stands on the map', () => {
+    for (const g of SCENE_GAME_IDS)
+      expect(
+        NPCS.some((n) => n.topic === `play:${g}`),
+        `no station for ${g}`,
+      ).toBe(true);
+    for (const q of QUEST_IDS)
+      expect(
+        NPCS.some((n) => n.id === QUESTS[q].giver),
+        `no giver for ${q}`,
+      ).toBe(true);
+    expect(NPCS.some((n) => n.topic === 'trivia')).toBe(true);
   });
 });

@@ -18,6 +18,7 @@ import {
 import { readContent } from '../admin/content.js';
 import { lookSchema } from '@wedding/schema/avatar';
 import { readCouple, readWeddingMode } from '../game/data.js';
+import { mayWear, playRoutes, readProgress } from '../game/play.js';
 import type { KvStore } from '../admin/store.js';
 import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
 
@@ -321,6 +322,10 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
           .where(eq(guests.householdId, s.householdId))
           .orderBy(asc(guests.sortOrder), asc(guests.createdAt));
         const couple = (await readCouple(db)).map(({ version: _v, ...c }) => c);
+        const progress = await readProgress(
+          db,
+          people.map((p) => p.guestId),
+        );
         // Everyone else who made a character. First name + look only; a message only once the
         // couple approved it. Never other households' ids, labels or anything else.
         const others = await db
@@ -342,6 +347,7 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
             look: p.look && lookSchema.safeParse(p.look).success ? p.look : null,
             message: p.message ?? null,
             messageStatus: p.messageStatus ?? null,
+            progress: progress.get(p.guestId)!,
           })),
           others: others
             .filter((o) => lookSchema.safeParse(o.look).success)
@@ -368,6 +374,11 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
           .from(guests)
           .where(and(eq(guests.id, id.data.guestId), eq(guests.householdId, s.householdId)));
         if (!g) throw new HttpError(404, { error: 'not_found' });
+        if (!(await mayWear(db, g.id, body.data.look.accessory)))
+          throw new HttpError(403, {
+            error: 'locked',
+            message: 'Earn that one in the game first!',
+          });
         await db
           .insert(avatars)
           .values({ guestId: g.id, look: body.data.look })
@@ -414,6 +425,8 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
         return { message, messageStatus: message ? 'pending' : null };
       }),
     );
+
+    playRoutes(scope, db, authed);
 
     // "Report a problem". Device info is trimmed to a few known fields; 10 per household per day.
     scope.post(

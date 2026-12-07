@@ -1,18 +1,33 @@
 import * as Phaser from 'phaser';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from './art';
+import { chip } from './audio';
+import { MeltPipeline, TRIP_MS, tripAmount } from './fx/melt';
+import { UI } from './theme';
 import {
   COUPLE_SPOTS,
+  GNOMES,
   HEIGHT,
   isSolid,
+  MUSHROOM,
   NPCS,
   type Npc,
+  type Pickup,
+  QUEST_ITEMS,
   scatter,
   SPAWN,
   TILE,
   tileAt,
   WIDTH,
 } from './world';
+
+/** What the world needs to know about the player's progress (which pickups to show). */
+export interface WorldProgress {
+  gnomes: readonly string[];
+  quests: Partial<Record<'lantern' | 'record' | 'apple', number>>;
+}
+
+export type Emote = 'wave' | 'dance' | 'cheer' | 'heart';
 
 /** Input shared with the page's on-screen controls (touch D-pad and A button). */
 export interface ControlState {
@@ -53,9 +68,13 @@ export interface SceneHooks {
   couple?: CoupleCharacter[] | undefined;
   others?: OtherGuest[] | undefined;
   weddingMode?: boolean | undefined;
+  progress?: WorldProgress | undefined;
+  /** Walked onto a gnome, quest item or the mushroom. */
+  onPickup?: ((p: Pickup) => void) | undefined;
 }
 
 const STEP_MS = 150;
+const FLAT = new Set<Npc['kind']>(['sign', 'board', 'cornhole', 'jar']);
 
 const GROUND_OF: Record<string, string> = {
   ',': 'meadow',
@@ -154,6 +173,11 @@ export class WorldScene extends Phaser.Scene {
   private hinted: Talker | null = null;
   private talkers: Talker[] = [];
   private occupied = new Set<string>();
+  private pickups = new Map<string, { p: Pickup; img: Phaser.GameObjects.Image }>();
+  private progress: WorldProgress = { gnomes: [], quests: {} };
+  private emoting = false;
+  private tripStart = -1;
+  private tripReduced = false;
 
   constructor() {
     super('world');
@@ -161,6 +185,7 @@ export class WorldScene extends Phaser.Scene {
 
   init(data: SceneHooks) {
     this.hooks = data;
+    if (data.progress) this.progress = data.progress;
   }
 
   private canvasTexture(key: string, w: number, h: number, draw: (c: art.Ctx) => void) {
@@ -278,12 +303,24 @@ export class WorldScene extends Phaser.Scene {
     this.talkers = [...NPCS];
     NPCS.forEach((n, i) => {
       const key = `npc-${n.id}`;
-      if (n.kind === 'sign') {
-        this.canvasTexture(key, TILE, TILE, art.signpost);
+      const flat: Partial<Record<Npc['kind'], (c: art.Ctx) => void>> = {
+        sign: art.signpost,
+        board: art.scoreboard,
+        cornhole: art.cornholeBoard,
+        jar: art.fireflyJar,
+      };
+      const drawFlat = flat[n.kind];
+      if (drawFlat) {
+        this.canvasTexture(key, TILE, TILE, drawFlat);
         this.add
           .image(n.x * TILE, n.y * TILE, key)
           .setOrigin(0)
           .setDepth(10 + n.y);
+        return;
+      }
+      if (n.kind === 'booth') {
+        this.canvasTexture(key, art.CHAR_W, art.CHAR_H, art.photoBooth);
+        this.placeCharacter(key, n.x, n.y);
         return;
       }
       this.canvasTexture(key, art.CHAR_W, art.CHAR_H, (c) =>
@@ -325,7 +362,6 @@ export class WorldScene extends Phaser.Scene {
         x: spot.x,
         y: spot.y,
         topic: 'couple',
-        color: 0,
         kind: 'person',
         message: m.message,
       });
@@ -349,11 +385,26 @@ export class WorldScene extends Phaser.Scene {
         x: spot.x,
         y: spot.y,
         topic: 'guest',
-        color: 0,
         kind: 'person',
         ...(o.message ? { message: o.message } : {}),
       });
     });
+
+    // --- pickups: gnomes, quest items, the mushroom (walk onto them)
+    this.canvasTexture('pk-gnome', TILE, TILE, art.gnome);
+    this.canvasTexture('pk-mushroom', TILE, TILE, art.mushroom);
+    for (const k of ['lantern', 'record', 'apple'] as const)
+      this.canvasTexture(`pk-${k}`, TILE, TILE, (c) => art.questItem(c, k));
+    for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM]) {
+      const img = this.add
+        .image(p.x * TILE, p.y * TILE, `pk-${p.kind}`)
+        .setOrigin(0)
+        .setDepth(9 + p.y);
+      this.pickups.set(p.id, { p, img });
+    }
+    this.refreshPickups();
+    for (const k of ['wave', 'dance', 'cheer', 'heart'] as const)
+      this.canvasTexture(`emote-${k}`, 12, 12, (c) => art.emoteIcon(c, k));
 
     // --- player
     for (const d of art.DIRS)
@@ -366,8 +417,8 @@ export class WorldScene extends Phaser.Scene {
       .text(0, 0, '!', {
         fontFamily: 'monospace',
         fontSize: '12px',
-        color: '#ffe08a',
-        stroke: '#1d1a24',
+        color: UI.great,
+        stroke: UI.outline,
         strokeThickness: 3,
       })
       .setOrigin(0.5, 1)
@@ -401,6 +452,107 @@ export class WorldScene extends Phaser.Scene {
     this.updateHint();
   }
 
+  /** Show only pickups that are still there for this player. */
+  private refreshPickups() {
+    for (const { p, img } of this.pickups.values()) {
+      let show = true;
+      if (p.kind === 'gnome') show = !this.progress.gnomes.includes(p.id);
+      else if (p.kind !== 'mushroom') show = this.progress.quests[p.kind] === 1;
+      img.setVisible(show);
+    }
+  }
+
+  setProgress(p: WorldProgress) {
+    this.progress = p;
+    this.refreshPickups();
+  }
+
+  private checkPickup() {
+    for (const { p, img } of this.pickups.values()) {
+      if (!img.visible || p.x !== this.pos.x || p.y !== this.pos.y) continue;
+      if (p.kind !== 'mushroom') img.setVisible(false);
+      chip.sfx('pickup');
+      this.tweens.add({ targets: this.player, y: this.player.y - 3, duration: 90, yoyo: true });
+      this.hooks.onPickup?.(p);
+    }
+  }
+
+  /**
+   * The mushroom: a melting rainbow shader over the world for about a minute.
+   * Returns false without WebGL (the page then falls back to a CSS colour shift).
+   */
+  trip(reduced: boolean): boolean {
+    if (this.renderer.type !== Phaser.WEBGL) return false;
+    const cam = this.cameras.main;
+    if (!this.melt()) {
+      const r = this.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+      if (!r.pipelines.getPostPipeline('Melt')) r.pipelines.addPostPipeline('Melt', MeltPipeline);
+      cam.setPostPipeline('Melt');
+    }
+    this.tripStart = this.time.now;
+    this.tripReduced = reduced;
+    return true;
+  }
+
+  /** The camera's melt effect, if attached (Phaser returns an array, possibly empty). */
+  private melt(): MeltPipeline | undefined {
+    const fx = this.cameras.main.getPostPipeline('Melt');
+    return (Array.isArray(fx) ? fx[0] : fx) as MeltPipeline | undefined;
+  }
+
+  private updateTrip() {
+    if (this.tripStart < 0) return;
+    const cam = this.cameras.main;
+    const melt = this.melt();
+    const t = this.time.now - this.tripStart;
+    if (t >= TRIP_MS || !melt) {
+      cam.removePostPipeline('Melt');
+      this.tripStart = -1;
+      return;
+    }
+    melt.amount = tripAmount(t, this.tripReduced);
+  }
+
+  /** A little speech-bubble emote above the player, with a hop or a spin. */
+  emote(kind: Emote) {
+    if (this.emoting || !this.player) return;
+    this.emoting = true;
+    const bubble = this.add
+      .image(this.player.x + 8, this.player.y - art.CHAR_H + 2, `emote-${kind}`)
+      .setOrigin(0.5, 1)
+      .setDepth(300);
+    this.tweens.add({ targets: bubble, y: bubble.y - 3, duration: 300, yoyo: true, repeat: 2 });
+    if (kind === 'dance') {
+      const order: art.Dir[] = [
+        'down',
+        'left',
+        'up',
+        'right',
+        'down',
+        'left',
+        'up',
+        'right',
+        'down',
+      ];
+      order.forEach((d, i) =>
+        this.time.delayedCall(i * 140, () => this.player.setTexture(`hero-${d}-${i % 2 ? 1 : 2}`)),
+      );
+    } else {
+      this.tweens.add({
+        targets: this.player,
+        y: this.player.y - (kind === 'cheer' ? 5 : 2),
+        duration: 140,
+        yoyo: true,
+        repeat: kind === 'cheer' ? 2 : 1,
+      });
+    }
+    this.time.delayedCall(1500, () => {
+      bubble.destroy();
+      this.player.setTexture(`hero-${this.facing}-0`);
+      this.emoting = false;
+    });
+  }
+
   private faced(): Talker | null {
     const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[this.facing];
     return (
@@ -424,7 +576,10 @@ export class WorldScene extends Phaser.Scene {
     }
     this.hintIcon.setVisible(!!n);
     if (n)
-      this.hintIcon.setPosition(n.x * TILE + TILE / 2, n.y * TILE - (n.kind === 'sign' ? 1 : 9));
+      this.hintIcon.setPosition(
+        n.x * TILE + TILE / 2,
+        n.y * TILE - (FLAT.has(n.kind) ? 1 : n.kind === 'booth' ? 13 : 9),
+      );
   }
 
   private talk() {
@@ -440,12 +595,13 @@ export class WorldScene extends Phaser.Scene {
   }
 
   override update() {
+    this.updateTrip();
     const ctl = this.hooks.controls;
     if (ctl.action) {
       ctl.action = false;
       this.talk();
     }
-    if (this.moving || ctl.locked) return;
+    if (this.moving || ctl.locked || this.emoting) return;
     const typing = document.activeElement?.matches?.('input, textarea, select, [contenteditable]');
     const k = this.keys;
     let dx = ctl.dx;
@@ -481,6 +637,7 @@ export class WorldScene extends Phaser.Scene {
         this.hooks.onMove?.({ ...this.pos });
         this.player.setTexture(`hero-${this.facing}-0`);
         this.updateHint();
+        this.checkPickup();
       },
     });
   }

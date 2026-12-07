@@ -282,6 +282,62 @@ export const gameSettings = pgTable('game_settings', {
   updatedAt: updated(),
 });
 
+/**
+ * G4 progress per guest: earned accessories, gnomes found, quest steps (see src/game.ts).
+ * Arrays/objects hold stable ids only; the API validates every write against the shared lists.
+ */
+export const gameProgress = pgTable('game_progress', {
+  guestId: uuid('guest_id')
+    .primaryKey()
+    .references(() => guests.id, { onDelete: 'cascade' }),
+  unlocked: jsonb('unlocked')
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  gnomes: jsonb('gnomes')
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  quests: jsonb('quests')
+    .notNull()
+    .default(sql`'{}'::jsonb`),
+  updatedAt: updated(),
+});
+
+/** Best score per guest per minigame (leaderboards). `game` is validated by the API against
+ * GAMES in src/game.ts, so adding a game needs no migration. */
+export const gameScores = pgTable(
+  'game_scores',
+  {
+    guestId: uuid('guest_id')
+      .notNull()
+      .references(() => guests.id, { onDelete: 'cascade' }),
+    game: text('game').notNull(),
+    best: integer('best').notNull(),
+    plays: integer('plays').notNull().default(1),
+    updatedAt: updated(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.guestId, t.game] }),
+    index('game_scores_board_idx').on(t.game, t.best),
+    check('game_scores_best', sql`${t.best} >= 0`),
+  ],
+);
+
+/** Couple trivia, written in admin. `answer` (index into choices) never reaches guests. */
+export const triviaQuestions = pgTable(
+  'trivia_questions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    prompt: text('prompt').notNull(),
+    choices: jsonb('choices').notNull(),
+    answer: smallint('answer').notNull(),
+    sort: integer('sort').notNull().default(0),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [check('trivia_answer_range', sql`${t.answer} between 0 and 3`)],
+);
+
 // ---------------------------------------------------------------- support
 
 /** "Report a problem" tickets from signed-in guests. Context is device info only (no PII). */
