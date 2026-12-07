@@ -37,7 +37,24 @@ export const OUTFIT_COLORS = [
 
 export const HAIR_STYLES = ['short', 'long', 'curly', 'bun', 'ponytail', 'buzz', 'bald'] as const;
 export const FACIAL_HAIR = ['none', 'beard', 'mustache'] as const;
-export const ACCESSORIES = ['none', 'glowsticks', 'flowercrown', 'hat', 'bowtie'] as const;
+/** Base accessories plus the ones earned in the game (see ./game.ts UNLOCKS). */
+export const ACCESSORIES = [
+  'none',
+  'glowsticks',
+  'flowercrown',
+  'hat',
+  'bowtie',
+  'partyhat',
+  'buckethat',
+  'shades',
+  'fireflyjar',
+  'crown',
+  'lantern',
+  'headphones',
+  'cowboyhat',
+  'gnomehat',
+  'mushroomcap',
+] as const;
 export const BUILDS = ['slim', 'broad'] as const;
 export const WEDDING_OUTFITS = ['suit', 'dress'] as const;
 
