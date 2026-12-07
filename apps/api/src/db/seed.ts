@@ -138,7 +138,7 @@ export async function seedFakeData(
         visibility: 'household',
         body: {
           name: `The Hollow ${FAKE_MARKER}`,
-          address: '123 Example Lane, Sampletown',
+          address: 'Placeholder address (Fake)',
           lat: 0,
           lng: 0,
         },
