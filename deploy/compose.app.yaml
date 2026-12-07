@@ -66,7 +66,11 @@ services:
     env_file:
       - path: app.env
         required: false
-    networks: [internal, edge]
+    networks:
+      # Every stack's `api` joins the shared edge network, so the bare name `api` is ambiguous
+      # there. The web app calls this stack's api by an alias that only exists on its own network.
+      internal: { aliases: [stack-api] }
+      edge: {}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -103,7 +107,7 @@ services:
     image: ${REGISTRY}-web:${IMAGE_TAG}
     environment:
       <<: *node-env
-      API_URL: http://api:4000
+      API_URL: http://stack-api:4000
     networks: [internal, edge]
     depends_on:
       api: { condition: service_healthy }

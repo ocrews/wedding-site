@@ -50,4 +50,18 @@ for path in /healthz /api/healthz /api/readyz; do
   ssh host "cd /opt/wedding/stacks/$stack && docker compose -p '$stack' logs --tail=80" || true
   exit 1
 done
+# web → api inside the stack (catches the web app reaching another stack's api).
+admin_ok=0
+for _ in $(seq 1 10); do
+  if ssh host "docker exec edge-caddy-1 wget -qO- --header 'Host: $hostname' http://127.0.0.1/admin" | grep -qE 'Sign in|not enabled'; then
+    admin_ok=1
+    break
+  fi
+  sleep 3
+done
+if [[ $admin_ok != 1 ]]; then
+  echo "::error::smoke failed for $hostname/admin (web could not reach this stack's api)"
+  exit 1
+fi
+echo "ok   /admin  (web reached this stack's api)"
 echo "::endgroup::"
