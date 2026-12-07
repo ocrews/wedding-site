@@ -6,6 +6,9 @@ name: Preview
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
+    # A docs-only push leaves the existing preview as it is. (A PR's close still tears down: the
+    # filter looks at the whole PR, which had code if it ever got a preview.)
+    paths-ignore: ['docs/**', '**/*.md', '.github/ISSUE_TEMPLATE/**']
   # Manual teardown for a preview whose "closed" run never happened (e.g. an Actions outage).
   workflow_dispatch:
     inputs:

@@ -1,0 +1,38 @@
+name: Smoke
+
+# Boots the full local Compose stack and checks every service. Every PR already gets a real boot
+# test from its preview deploy, so on PRs this only runs when the Compose/Docker setup or
+# dependencies change; it always runs on main.
+on:
+  pull_request:
+    paths:
+      - 'docker/**'
+      - 'deploy/**'
+      - 'docker-compose*.yml'
+      - 'compose*.y*ml'
+      - 'scripts/smoke.sh'
+      - 'pnpm-lock.yaml'
+      - 'packages/schema/migrations/**'
+      - '.github/workflows/smoke.yml'
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', '.github/ISSUE_TEMPLATE/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-smoke:
+    name: docker compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./scripts/smoke.sh

@@ -4,7 +4,8 @@ name: Deploy
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v*'] # path filters don't apply to tags: a release always deploys
+    paths-ignore: ['docs/**', '**/*.md', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
 
 permissions:

@@ -1,9 +1,12 @@
 name: CI
 
+# Docs-only changes skip CI (see ADR-0011). The compose smoke test lives in smoke.yml.
 on:
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '.github/ISSUE_TEMPLATE/**']
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
 
 permissions:
@@ -94,16 +97,6 @@ jobs:
           sudo install gitleaks /usr/local/bin/gitleaks
       - name: Scan
         run: gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 .
-
-  compose-smoke:
-    name: docker compose smoke test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: ./scripts/smoke.sh
 
   infra-lint:
     name: infra lint (terraform · ansible · shell · images)

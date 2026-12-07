@@ -4,8 +4,10 @@ name: Security
 # and CI-pipeline linting. Findings upload to the Security tab; high/critical fail the check.
 on:
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '.github/ISSUE_TEMPLATE/**']
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', '.github/ISSUE_TEMPLATE/**']
   schedule:
     - cron: '23 9 * * 1' # Mondays: catch newly published CVEs in unchanged code
   workflow_dispatch:
