@@ -14,9 +14,16 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname, '../../'),
   transpilePackages: ['@wedding/ui'],
   poweredByHeader: false,
+  // Local dev only: no Caddy in front, so forward /api/* to the api (DEV_API_PROXY=http://127.0.0.1:4000).
+  async rewrites() {
+    const target = process.env.DEV_API_PROXY;
+    return target ? [{ source: '/api/:path*', destination: `${target}/:path*` }] : [];
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // The home page shows a household's RSVP once signed in: never cache it anywhere.
+      { source: '/', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
       // Admin pages show private data: never cache anywhere (browser, Cloudflare, Caddy).
       { source: '/admin/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
       { source: '/admin', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },

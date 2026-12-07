@@ -4,6 +4,7 @@ import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { HealthResponse, ReadyResponse } from '@wedding/schema';
 import { type HouseholdDeps, householdRoutes } from './admin/households.js';
 import { type AdminDeps, adminRoutes } from './admin/routes.js';
+import { type GuestDeps, guestRoutes } from './guest/routes.js';
 
 /** A dependency the API needs before it can serve traffic. Must resolve or throw. */
 export type ReadinessCheck = () => Promise<void>;
@@ -14,6 +15,8 @@ export interface AppDeps {
   admin?: AdminDeps;
   /** Admin guest-list API; requires `admin`. */
   households?: HouseholdDeps;
+  /** Guest code sign-in + RSVP. */
+  guest?: GuestDeps;
 }
 
 const CHECK_TIMEOUT_MS = 2000;
@@ -46,6 +49,10 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
   });
 
   void app.register(cookie);
+  if (deps.guest) {
+    const guest = deps.guest;
+    void app.after(() => guestRoutes(app, guest));
+  }
   if (deps.admin) {
     const admin = deps.admin;
     void app.after(() => adminRoutes(app, admin));

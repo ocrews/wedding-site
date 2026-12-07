@@ -108,6 +108,9 @@ services:
     environment:
       <<: *node-env
       API_URL: http://stack-api:4000
+    env_file:
+      - path: web.env
+        required: false
     networks: [internal, edge]
     depends_on:
       api: { condition: service_healthy }
