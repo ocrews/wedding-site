@@ -164,6 +164,7 @@ describe.skipIf(!TEST_DATABASE_URL)(
         'dance',
         'fireflies',
         'fishing',
+        'smores',
         'trivia',
       ]);
       expect(JSON.stringify(boards)).not.toMatch(/guestId|household|H Sam/);
@@ -173,17 +174,23 @@ describe.skipIf(!TEST_DATABASE_URL)(
       const a = await household(['Sam (Fake)']);
       const gid = a.guestIds[0]!;
       const prog = (p: object) => post(`/guest/play/${gid}/progress`, a.cookies, p);
-      const wear = (accessory: string) =>
+      const wear = (items: object) =>
         app.inject({
           method: 'PUT',
           url: `/guest/avatars/${gid}`,
           headers: w,
           cookies: a.cookies,
-          payload: { look: { ...DEFAULT_LOOK, accessory } },
+          payload: { look: { ...DEFAULT_LOOK, ...items } },
         });
 
-      expect((await wear('gnomehat')).statusCode).toBe(403);
-      expect((await wear('bowtie')).statusCode).toBe(200);
+      expect((await wear({ hat: 'gnomehat' })).statusCode).toBe(403);
+      // Base items in every slot at once are fine; an earned one anywhere is checked.
+      expect(
+        (await wear({ hat: 'beanie', face: 'facepaint', neck: 'bowtie', held: 'mug' })).statusCode,
+      ).toBe(200);
+      expect((await wear({ hat: 'beanie', held: 'lantern' })).statusCode).toBe(403);
+      // An item in the wrong slot is invalid.
+      expect((await wear({ held: 'cowboyhat' })).statusCode).toBe(400);
 
       for (const id of MAP_GNOME_IDS)
         expect((await prog({ event: 'gnome', id })).json().unlocked).toBeNull();
@@ -199,7 +206,7 @@ describe.skipIf(!TEST_DATABASE_URL)(
         found: false,
         unlocked: [],
       });
-      expect((await wear('gnomehat')).statusCode).toBe(200);
+      expect((await wear({ hat: 'gnomehat' })).statusCode).toBe(200);
 
       expect((await prog({ event: 'quest', quest: 'lantern', step: 2 })).statusCode).toBe(409);
       expect((await prog({ event: 'quest', quest: 'lantern', step: 1 })).statusCode).toBe(200);

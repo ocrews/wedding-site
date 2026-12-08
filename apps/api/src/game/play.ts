@@ -7,9 +7,11 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { lookSchema } from '@wedding/schema/avatar';
+import { type AvatarLook, wornItems } from '@wedding/schema/avatar';
+import { storedLook } from './data.js';
+export { storedLook };
 import {
-  BASE_ACCESSORIES,
+  BASE_ITEMS,
   GAME_IDS,
   GAMES,
   GNOME_IDS,
@@ -81,11 +83,12 @@ export async function readProgress(
   return out;
 }
 
-/** Is this accessory one the guest may wear (base, or earned)? */
-export async function mayWear(db: NodePgDatabase, guestId: string, accessory: string) {
-  if ((BASE_ACCESSORIES as readonly string[]).includes(accessory)) return true;
+/** May the guest wear everything in this look (base items, or ones they earned)? */
+export async function mayWear(db: NodePgDatabase, guestId: string, look: AvatarLook) {
+  const earned = wornItems(look).filter((i) => !(i in BASE_ITEMS));
+  if (!earned.length) return true;
   const p = (await readProgress(db, [guestId])).get(guestId)!;
-  return p.unlocked.includes(accessory as UnlockId);
+  return earned.every((i) => p.unlocked.includes(i as UnlockId));
 }
 
 type Tx = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
@@ -133,7 +136,7 @@ export async function readBoards(db: NodePgDatabase) {
     boards[game] = rows.map((r) => ({
       firstName: r.firstName,
       best: r.best,
-      look: r.look && lookSchema.safeParse(r.look).success ? r.look : null,
+      look: r.look ? storedLook(r.look) : null,
     }));
   }
   return boards;

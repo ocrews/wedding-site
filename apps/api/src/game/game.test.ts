@@ -3,7 +3,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK } from '@wedding/schema/avatar';
-import { guests, households } from '@wedding/schema/db';
+import { avatars, guests, households } from '@wedding/schema/db';
 import { SESSION_COOKIE } from '../admin/routes.js';
 import { memoryStore } from '../admin/store.js';
 import { buildApp } from '../app.js';
@@ -12,6 +12,18 @@ import { codeCrypto, generateCode } from '../household-code/codes.js';
 import { freshDb, TEST_DATABASE_URL } from '../test/db.js';
 
 const ORIGIN = 'https://pr-1.example.test';
+/** A look as saved before G5. */
+const LEGACY_LOOK = {
+  build: 'slim',
+  skin: 1,
+  hairStyle: 'short',
+  hairColor: 1,
+  top: 0,
+  bottom: 2,
+  facialHair: 'none',
+  glasses: false,
+  accessory: 'bowtie',
+};
 const codes = codeCrypto('p'.repeat(40), 'e'.repeat(40));
 const w = { origin: ORIGIN };
 
@@ -111,7 +123,18 @@ describe.skipIf(!TEST_DATABASE_URL)('game: characters + couple (real Postgres)',
     ).toBe(200);
 
     body = (await game(a.cookies)).json();
-    expect(body.guests[0].look).toMatchObject({ hairStyle: 'bun', glasses: true });
+    expect(body.guests[0].look).toMatchObject({ hairStyle: 'bun', glasses: 'classic' });
+    // Looks saved before G5 (boolean glasses, one `accessory`) come back in the new shape.
+    await db
+      .update(avatars)
+      .set({ look: { ...LEGACY_LOOK } })
+      .where(eq(avatars.guestId, a.guestIds[1]!));
+    expect((await game(a.cookies)).json().guests[1].look).toMatchObject({
+      glasses: 'none',
+      neck: 'bowtie',
+      hat: 'none',
+      topStyle: 'tee',
+    });
     expect((await game(b.cookies)).json().guests[0].look).toBeNull();
   });
 

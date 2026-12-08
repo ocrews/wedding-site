@@ -23,9 +23,9 @@ export const MAP: readonly string[] = [
   ',,,,*,,,,,==ttttddddddddtttt,rrrrrrrh:::::::::::.........TT.=F##',
   ',,,,,,,,,,==ttttddddddddtttt,rrrrrrrh:::::::::::RRRRRRRRRTT.=F##',
   ',*,,,,,,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
-  ',,,,,,,,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
+  ',,,,l,,,l,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
   ',,,,,,,,*,==PtttddddddddtttP=rrrrrrr,:::::::::::RRRRRRRRD====F##',
-  ',,,,,,,,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR....F##',
+  ',,,,,,l,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR....F##',
   ',,,,=====,,=ttttttttttttttttbb,,,,,,,:::::::::::RRRRRRRRR....F##',
   ',,,==,,,==,=tttttttttttttttt=,,,,,,,,:::::::::::RRRRRRRRR.TT.F##',
   ',,,=,,,,,=,=tttttttttttttttt==========....................TT.F##',
@@ -78,6 +78,7 @@ export const TILES: Record<string, TileDef> = {
   S: { name: 'shed', solid: true },
   o: { name: 'fountain', solid: true },
   A: { name: 'arch', solid: true },
+  l: { name: 'log-bench', solid: true },
 };
 
 export const TILE = 16;
@@ -108,7 +109,7 @@ export interface Npc {
   x: number;
   y: number;
   topic: Topic;
-  kind: 'person' | 'sign' | 'owl' | 'board' | 'booth' | 'cornhole' | 'jar';
+  kind: 'person' | 'sign' | 'owl' | 'board' | 'booth' | 'cornhole' | 'jar' | 'bonfire';
 }
 
 export const NPCS: readonly Npc[] = [
@@ -170,6 +171,8 @@ export const NPCS: readonly Npc[] = [
     kind: 'cornhole',
   },
   { id: 'jar', name: 'Firefly jar', x: 30, y: 38, topic: 'play:fireflies', kind: 'jar' },
+  // G5: the bonfire in the meadow west of the tent, ringed by log benches
+  { id: 'bonfire', name: 'Bonfire', x: 6, y: 17, topic: 'play:smores', kind: 'bonfire' },
 ];
 
 /** Things lying around: picked up by walking onto them (not solid). */

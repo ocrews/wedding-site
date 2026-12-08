@@ -3,6 +3,12 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { avatars, gameSettings } from '@wedding/schema/db';
 import { lookSchema, WEDDING_OUTFITS } from '@wedding/schema/avatar';
 
+/** A stored look, upgraded to the current shape (null if it isn't a valid look). */
+export const storedLook = (v: unknown) => {
+  const r = lookSchema.safeParse(v);
+  return r.success ? r.data : null;
+};
+
 type Db = NodePgDatabase | Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
 
 export interface CoupleOut {
@@ -18,12 +24,12 @@ export interface CoupleOut {
 export async function readCouple(db: Db): Promise<CoupleOut[]> {
   const rows = await db.select().from(avatars).where(isNotNull(avatars.coupleSlot));
   return rows
-    .filter((r) => r.displayName && lookSchema.safeParse(r.look).success)
+    .filter((r) => r.displayName && storedLook(r.look))
     .sort((a, b) => a.coupleSlot! - b.coupleSlot!)
     .map((r) => ({
       slot: r.coupleSlot!,
       name: r.displayName!,
-      look: r.look,
+      look: storedLook(r.look)!,
       weddingOutfit: (WEDDING_OUTFITS as readonly string[]).includes(r.weddingOutfit ?? '')
         ? (r.weddingOutfit as CoupleOut['weddingOutfit'])
         : 'suit',
