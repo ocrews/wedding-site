@@ -204,3 +204,46 @@ export const coupleSchema = z.object({
 });
 export type CoupleAvatar = z.infer<typeof coupleSchema>;
 export const COUPLE_SLOTS = [1, 2] as const;
+
+/**
+ * The two ghosts who drift around the grounds (a tribute to both dads): each looks like a regular
+ * character from the waist up (made in admin's character creator), with a wispy tail and a halo.
+ * Admin sets the name and 1–5 sayings that rotate. Real names live only in the database.
+ */
+export const GHOST_SAYINGS_MAX = 5;
+export const ghostSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  look: lookSchema,
+  sayings: z.array(z.string().trim().min(1).max(200)).min(1).max(GHOST_SAYINGS_MAX),
+});
+export type Ghost = z.infer<typeof ghostSchema>;
+export const ghostsSchema = z.array(ghostSchema).length(2);
+export const GHOSTS_DEFAULT: Ghost[] = [
+  {
+    name: 'A friendly spirit',
+    look: {
+      ...DEFAULT_LOOK,
+      hairColor: 4,
+      facialHair: 'beard',
+      top: 3,
+      hat: 'cap',
+      build: 'broad',
+    },
+    sayings: [
+      '[Placeholder] Measure twice, cut once.',
+      '[Placeholder] Never pass up a chance to dance.',
+      '[Placeholder] The best stories start with “hold my drink.”',
+      '[Placeholder] Be kind. It costs nothing.',
+    ],
+  },
+  {
+    name: 'A cheerful spirit',
+    look: { ...DEFAULT_LOOK, hairColor: 0, facialHair: 'mustache', glasses: 'classic', top: 5 },
+    sayings: [
+      '[Placeholder] Always bring a jacket.',
+      '[Placeholder] Life’s short. Eat the dessert first.',
+      '[Placeholder] Call your mother.',
+      '[Placeholder] If it’s worth doing, it’s worth doing loud.',
+    ],
+  },
+];

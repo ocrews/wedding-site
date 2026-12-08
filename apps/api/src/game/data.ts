@@ -1,8 +1,14 @@
 import { eq, isNotNull } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { avatars, gameSettings } from '@wedding/schema/db';
-import { lookSchema, WEDDING_OUTFITS } from '@wedding/schema/avatar';
-import { FUN_HINT_DEFAULT, type Ghost, GHOSTS_DEFAULT, ghostsSchema } from '@wedding/schema/game';
+import {
+  type Ghost,
+  GHOSTS_DEFAULT,
+  ghostsSchema,
+  lookSchema,
+  WEDDING_OUTFITS,
+} from '@wedding/schema/avatar';
+import { FUN_HINT_DEFAULT } from '@wedding/schema/game';
 
 /** A stored look, upgraded to the current shape (null if it isn't a valid look). */
 export const storedLook = (v: unknown) => {

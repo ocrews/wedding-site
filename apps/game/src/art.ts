@@ -410,65 +410,6 @@ export function chicken(c: Ctx, kind: 'hen' | 'skittish' | 'rooster', frame: 0 |
   c.globalCompositeOperation = 'source-over';
 }
 
-/**
- * A friendly ghost (16×24): white and soft, with a wispy tail that curls (frame 0–2) and one
- * detail so you can tell the two apart. Drawn opaque; the scene makes it translucent.
- */
-export function ghost(
-  c: Ctx,
-  detail: 'none' | 'hat' | 'cap' | 'glasses' | 'beard' | 'moustache' | 'pipe',
-  frame: number,
-) {
-  const body = PAL.white;
-  const soft = '#dfe9f2';
-  ellipse(c, 8, 8, 6, 6, body);
-  px(c, 2, 8, body, 13, 7);
-  // the wispy tail: three tapering curls that sway with the frame
-  const sway = [0, 1, 2, 1][frame % 4]!;
-  px(c, 3 + sway, 15, body, 10, 2);
-  px(c, 5 + sway, 17, body, 7, 2);
-  px(c, 7 + sway * 2, 19, body, 4, 2);
-  px(c, 9 + sway * 2, 21, soft, 2, 1);
-  px(c, 3, 13, soft, 2, 2);
-  px(c, 12, 12, soft, 2, 3);
-  // little arms
-  px(c, 1, 10, body, 2, 3);
-  px(c, 14, 10, body, 2, 3);
-  // kind face
-  px(c, 5, 7, PAL.ink, 2, 2);
-  px(c, 10, 7, PAL.ink, 2, 2);
-  px(c, 7, 11, PAL.ink, 3, 1);
-  px(c, 4, 10, '#f4c9d4', 2, 1);
-  px(c, 11, 10, '#f4c9d4', 2, 1);
-  if (detail === 'hat') {
-    px(c, 2, 2, PAL.barkDark, 13, 1);
-    px(c, 4, -1 + 1, PAL.bark, 9, 2);
-    px(c, 4, 1, PAL.gold, 9, 1);
-  } else if (detail === 'cap') {
-    px(c, 3, 1, PAL.denim, 10, 3);
-    px(c, 10, 3, PAL.denim, 5, 1);
-  } else if (detail === 'glasses') {
-    px(c, 4, 6, PAL.ink, 4, 1);
-    px(c, 9, 6, PAL.ink, 4, 1);
-    px(c, 4, 6, PAL.ink, 1, 3);
-    px(c, 7, 6, PAL.ink, 1, 3);
-    px(c, 9, 6, PAL.ink, 1, 3);
-    px(c, 12, 6, PAL.ink, 1, 3);
-    px(c, 8, 7, PAL.ink, 1, 1);
-  } else if (detail === 'beard') {
-    px(c, 4, 10, PAL.stoneLight, 9, 3);
-    px(c, 5, 13, PAL.stoneLight, 7, 2);
-    px(c, 7, 11, PAL.ink, 3, 1);
-  } else if (detail === 'moustache') {
-    px(c, 6, 10, PAL.stone, 5, 1);
-    px(c, 5, 11, PAL.stone, 1, 1);
-    px(c, 11, 11, PAL.stone, 1, 1);
-  } else if (detail === 'pipe') {
-    px(c, 10, 11, PAL.barkDark, 3, 1);
-    px(c, 12, 9, PAL.bark, 2, 3);
-  }
-}
-
 export function fountain(c: Ctx, w: number, h: number) {
   const W = w * 16;
   const H = h * 16;
@@ -1527,4 +1468,79 @@ export function emoteIcon(c: Ctx, kind: 'wave' | 'dance' | 'cheer' | 'heart') {
     px(c, 5, 8, PAL.gold, 2, 1);
   }
   outline(c);
+}
+
+// ---- ghosts (a tribute): a regular character from the waist up, a wispy tail below, a halo
+
+export const GHOST_W = CHAR_W;
+export const GHOST_H = 40;
+const GHOST_PAD = 5; // headroom for the halo
+/** The tail below the waist, row by row ('X' body, 's' shade). It hooks to one side and up. */
+const GHOST_TAIL = [
+  '....XXXXXXXX....',
+  '....XXXXXXXX....',
+  '....XXXXXXXs....',
+  '.....XXXXXXs....',
+  '.....XXXXXs.....',
+  '......XXXXs.....',
+  '......XXXXs...X.',
+  '.......XXXX..XX.',
+  '........XXXXXXs.',
+  '.........XXXXs..',
+  '...........ss...',
+];
+
+/**
+ * A ghost: the character's own look from the waist up in pale, washed-out colours (outlines a
+ * soft slate), a white tail that sways with `frame` (0–3), and a halo. The scene draws it a little
+ * see-through. Original design.
+ */
+export function ghostCharacter(c: Ctx, look: AvatarLook, dir: Dir, frame: number) {
+  const src = document.createElement('canvas');
+  src.width = CHAR_W;
+  src.height = CHAR_H;
+  const sc = src.getContext('2d', { willReadFrequently: true })!;
+  character(sc, look, dir, 0);
+  const waist = Y0 + 16;
+  const img = sc.getImageData(0, 0, CHAR_W, waist);
+  const d = img.data;
+  let top = waist;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    top = Math.min(top, Math.floor(i / 4 / CHAR_W));
+    const [r, g, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
+    if (r < 40 && g < 40 && b < 50) {
+      d[i] = 70;
+      d[i + 1] = 84;
+      d[i + 2] = 104;
+    } else {
+      d[i] = r + (255 - r) * 0.55;
+      d[i + 1] = g + (255 - g) * 0.55;
+      d[i + 2] = b + (255 - b) * 0.6;
+    }
+    d[i + 3] = 255;
+  }
+  // tail first (with its own soft outline), then the body over it
+  const t = document.createElement('canvas');
+  t.width = GHOST_W;
+  t.height = GHOST_H;
+  const tc = t.getContext('2d', { willReadFrequently: true })!;
+  GHOST_TAIL.forEach((row, k) => {
+    const shift =
+      k < 3 ? 0 : Math.round(Math.sin((frame * Math.PI) / 2 + k * 0.35) * Math.min(1.4, k / 6));
+    [...row].forEach((ch, x) => {
+      if (ch !== '.')
+        px(tc, x + shift, GHOST_PAD + waist + k - 1, ch === 's' ? '#dbe6f0' : '#f4f8fc');
+    });
+  });
+  outline(tc, '#8ea3ba');
+  c.drawImage(t, 0, 0);
+  c.clearRect(0, 0, GHOST_W, GHOST_PAD + waist - 1);
+  c.putImageData(img, 0, GHOST_PAD);
+  // the halo, floating just above the head (or hat)
+  const hy = GHOST_PAD + top - 4;
+  px(c, 5, hy, PAL.gold, 6, 1);
+  px(c, 4, hy + 1, PAL.goldLight, 1, 1);
+  px(c, 11, hy + 1, PAL.goldLight, 1, 1);
+  px(c, 5, hy + 2, PAL.gold, 6, 1);
 }

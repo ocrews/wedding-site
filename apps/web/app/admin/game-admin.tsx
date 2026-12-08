@@ -1,15 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { type AvatarLook, COUPLE_SLOTS } from '@wedding/schema/avatar';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GHOST_H, GHOST_W, ghostCharacter } from '@wedding/game/art';
 import {
-  FUN_HINT_MAX,
-  GHOST_DETAILS,
+  type AvatarLook,
+  COUPLE_SLOTS,
   GHOST_SAYINGS_MAX,
   type Ghost,
-  type GhostDetail,
-} from '@wedding/schema/game';
+} from '@wedding/schema/avatar';
+import { FUN_HINT_MAX } from '@wedding/schema/game';
 import { CharacterCreator, Preview } from '../_game/character-creator';
 import { MessagesAdmin } from './messages-admin';
 import { ScoresAdmin, TriviaAdmin } from './trivia-admin';
@@ -284,7 +284,40 @@ function FunHint({ value, onSave }: { value: string; onSave: (v: string) => Prom
   );
 }
 
-/** The two ghosts drifting around the map: name, one detail, and sayings that rotate. */
+/** A ghost as it appears in the game (front and side). */
+function GhostPreview({ look, scale = 3 }: { look: AvatarLook; scale?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const c = cv.getContext('2d')!;
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.imageSmoothingEnabled = false;
+    (['down', 'right'] as const).forEach((d, i) => {
+      const tmp = document.createElement('canvas');
+      tmp.width = GHOST_W;
+      tmp.height = GHOST_H;
+      ghostCharacter(tmp.getContext('2d', { willReadFrequently: true })!, look, d, 1);
+      c.globalAlpha = 0.85;
+      c.drawImage(tmp, i * (GHOST_W + 4) * scale, 0, GHOST_W * scale, GHOST_H * scale);
+    });
+  }, [look, scale]);
+  return (
+    <canvas
+      ref={ref}
+      width={2 * (GHOST_W + 4) * scale}
+      height={GHOST_H * scale}
+      className="rounded-lg bg-[#68ad4f] [image-rendering:pixelated]"
+      role="img"
+      aria-label="Ghost preview"
+    />
+  );
+}
+
+/**
+ * The two ghosts drifting around the map: each one's look (the character creator; the game
+ * shows them from the waist up, pale, with a tail and a halo), name, and sayings that rotate.
+ */
 function GhostsAdmin({
   ghosts,
   onSave,
@@ -297,6 +330,7 @@ function GhostsAdmin({
     sayings: [...g.sayings, ...Array(GHOST_SAYINGS_MAX).fill('')].slice(0, GHOST_SAYINGS_MAX),
   });
   const [form, setForm] = useState(() => ghosts.map(pad));
+  const [editing, setEditing] = useState<number | null>(null);
   const set = (i: number, patch: Partial<Ghost>) =>
     setForm((f) => f.map((g, j) => (j === i ? { ...g, ...patch } : g)));
   const clean = form.map((g) => ({
@@ -309,11 +343,20 @@ function GhostsAdmin({
       <div className="font-display text-xl">Ghosts</div>
       <p className="text-sm text-muted">
         Two friendly spirits drift around the map. Talk to one and you hear his next saying (each
-        device remembers where it left off).
+        device remembers where it left off). Changes go live when you press Save ghosts.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {form.map((g, i) => (
           <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <div className="flex items-end gap-3">
+              <GhostPreview look={g.look} />
+              <button
+                className="rounded-full border border-accent px-3 py-1 text-xs"
+                onClick={() => setEditing(editing === i ? null : i)}
+              >
+                {editing === i ? 'Close' : 'Change look'}
+              </button>
+            </div>
             <label className="flex flex-col gap-1 text-sm">
               Name
               <input
@@ -322,20 +365,6 @@ function GhostsAdmin({
                 onChange={(e) => set(i, { name: e.target.value })}
                 className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
               />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Detail
-              <select
-                value={g.detail}
-                onChange={(e) => set(i, { detail: e.target.value as GhostDetail })}
-                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
-              >
-                {Object.entries(GHOST_DETAILS).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
             </label>
             <span className="text-sm">Sayings</span>
             {g.sayings.map((line, k) => (
@@ -354,6 +383,22 @@ function GhostsAdmin({
           </div>
         ))}
       </div>
+      {editing !== null && (
+        <div className="rounded-xl border border-line p-3">
+          <div className="mb-2 text-sm text-muted">
+            {form[editing]!.name}: the game shows the waist up.
+          </div>
+          <CharacterCreator
+            key={editing}
+            initial={form[editing]!.look}
+            saveLabel="Use this look"
+            onSave={(look) => {
+              set(editing, { look });
+              setEditing(null);
+            }}
+          />
+        </div>
+      )}
       <button
         className="self-start rounded-full bg-accent px-4 py-1.5 text-sm text-surface disabled:opacity-30"
         disabled={!valid}

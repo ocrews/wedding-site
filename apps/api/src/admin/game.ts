@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { coupleSchema } from '@wedding/schema/avatar';
+import { coupleSchema, ghostsSchema } from '@wedding/schema/avatar';
 import {
   auditLog,
   avatars,
@@ -12,13 +12,7 @@ import {
   households,
   triviaQuestions,
 } from '@wedding/schema/db';
-import {
-  FUN_HINT_MAX,
-  GAME_IDS,
-  ghostsSchema,
-  TRIVIA_MAX,
-  triviaSchema,
-} from '@wedding/schema/game';
+import { FUN_HINT_MAX, GAME_IDS, TRIVIA_MAX, triviaSchema } from '@wedding/schema/game';
 import { readBoards } from '../game/play.js';
 import { readCouple, readFunHint, readGhosts, readWeddingMode } from '../game/data.js';
 

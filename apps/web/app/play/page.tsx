@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { AvatarLook } from '@wedding/schema/avatar';
-import type { GameProgress, Ghost } from '@wedding/schema/game';
+import type { AvatarLook, Ghost } from '@wedding/schema/avatar';
+import type { GameProgress } from '@wedding/schema/game';
 import type { ContentSection, Household } from '../_guest/types';
 import { type Couple, type Other, PlayClient, type Player } from './play-client';
 

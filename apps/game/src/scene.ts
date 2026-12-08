@@ -4,7 +4,6 @@ import * as art from './art';
 import { chip } from './audio';
 import { MeltPipeline, TRIP_MS, tripAmount } from './fx/melt';
 import { CHICKEN_HOMES, CHICKEN_IDS, chickenKind, decide, nextDecisionMs } from './chickens';
-import type { GhostDetail } from '@wedding/schema/game';
 import { num, PAL, UI } from './theme';
 import {
   COOP_GATE,
@@ -36,7 +35,7 @@ export interface WorldProgress {
 /** A ghost drifting around the grounds (a tribute; see @wedding/schema/game GHOSTS). */
 export interface GhostCharacter {
   name: string;
-  detail: GhostDetail;
+  look: AvatarLook;
 }
 
 /** Chicken roundup events for the page: one home (with play time since the last), or a peck. */
@@ -104,6 +103,8 @@ interface LiveChicken {
 interface LiveGhost {
   i: number;
   name: string;
+  dir: 'down' | 'left' | 'right';
+  frame: number;
   img: Phaser.GameObjects.Image;
   glow: Phaser.GameObjects.Arc;
   x: number;
@@ -660,29 +661,44 @@ export class WorldScene extends Phaser.Scene {
     const W = WIDTH * TILE;
     const H = HEIGHT * TILE;
     list.slice(0, 2).forEach((g, i) => {
-      for (let f = 0; f < 4; f++)
-        this.canvasTexture(`ghost-${i}-${f}`, 16, 24, (c) => art.ghost(c, g.detail, f));
+      for (const dir of ['down', 'left', 'right'] as const)
+        for (let f = 0; f < 4; f++)
+          this.canvasTexture(`ghost-${i}-${dir}-${f}`, art.GHOST_W, art.GHOST_H, (c) =>
+            art.ghostCharacter(c, g.look, dir, f),
+          );
       // Start somewhere pleasant: one by the pond, one by the bonfire.
       const [sx, sy] = i === 0 ? [W * 0.72, H * 0.12] : [W * 0.15, H * 0.4];
       const glow = this.add
-        .circle(sx, sy, 9, 0xffffff, 0.08)
+        .circle(sx, sy, 10, 0xffffff, 0.08)
         .setDepth(149)
         .setBlendMode(Phaser.BlendModes.ADD);
       const img = this.add
-        .image(sx, sy, `ghost-${i}-0`)
-        .setOrigin(0.5, 0.5)
+        .image(sx, sy, `ghost-${i}-down-0`)
+        .setOrigin(0.5, 0.55)
         .setDepth(150)
-        .setAlpha(0.72);
-      this.ghosts.push({ i, name: g.name, img, glow, x: sx, y: sy, tx: sx, ty: sy });
+        .setAlpha(0.8);
+      this.ghosts.push({
+        i,
+        name: g.name,
+        dir: 'down',
+        frame: 0,
+        img,
+        glow,
+        x: sx,
+        y: sy,
+        tx: sx,
+        ty: sy,
+      });
     });
     if (this.ghosts.length)
       this.time.addEvent({
         delay: 260,
         loop: true,
         callback: () => {
-          if (this.reduced) return;
-          for (const g of this.ghosts)
-            g.img.setTexture(`ghost-${g.i}-${(Number(g.img.texture.key.slice(-1)) + 1) % 4}`);
+          for (const g of this.ghosts) {
+            if (!this.reduced) g.frame = (g.frame + 1) % 4;
+            g.img.setTexture(`ghost-${g.i}-${g.dir}-${g.frame}`);
+          }
         },
       });
   }
@@ -707,9 +723,9 @@ export class WorldScene extends Phaser.Scene {
           const step = (GHOST_SPEED * delta) / 1000;
           g.x += (dx / d) * step;
           g.y += (dy / d) * step;
-          g.img.setFlipX(dx < 0);
+          g.dir = Math.abs(dx) > Math.abs(dy) * 0.6 ? (dx < 0 ? 'left' : 'right') : 'down';
         }
-      }
+      } else g.dir = 'down'; // turn to face you
       const bob = this.reduced ? 0 : Math.sin(time / 700 + g.i * 2) * 2;
       g.img.setPosition(Math.round(g.x), Math.round(g.y + bob));
       g.glow.setPosition(Math.round(g.x), Math.round(g.y + bob));
@@ -867,7 +883,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.hintIcon.setVisible(!!n);
     const ghost = n?.kind === 'ghost' ? this.ghosts.find((g) => `ghost-${g.i}` === n.id) : null;
-    if (ghost) this.hintIcon.setPosition(ghost.x, ghost.y - 13);
+    if (ghost) this.hintIcon.setPosition(ghost.x, ghost.y - 25);
     else if (n)
       this.hintIcon.setPosition(
         n.x * TILE + TILE / 2,

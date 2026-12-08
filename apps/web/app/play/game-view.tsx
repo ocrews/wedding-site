@@ -1,13 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AvatarLook } from '@wedding/schema/avatar';
+import type { AvatarLook, Ghost } from '@wedding/schema/avatar';
 import {
   CHICKEN_IDS,
   formatScore,
   GAMES,
   type GameProgress,
-  type Ghost,
   GNOME_IDS,
   QUEST_IDS,
   type QuestId,
@@ -118,7 +117,7 @@ export function GameView({
     others,
     weddingMode,
     progress,
-    ghosts: ghosts.map(({ name, detail }) => ({ name, detail })),
+    ghosts: ghosts.map(({ name, look }) => ({ name, look })),
   });
   const ghostsRef = useRef(ghosts);
   const funHintRef = useRef(funHint);

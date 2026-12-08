@@ -334,12 +334,16 @@ describe.skipIf(!TEST_DATABASE_URL)(
       ]);
     });
 
-    it('ghosts: placeholders until admin sets them; guests get names, details, sayings', async () => {
+    it('ghosts: placeholders until admin sets them; guests get names, looks, sayings', async () => {
       const a = await household(['Sam (Fake)']);
       expect((await game(a.cookies)).json().ghosts).toHaveLength(2);
       const ghosts = [
-        { name: 'Spirit A (Fake)', detail: 'beard', sayings: ['One (Fake)', 'Two (Fake)'] },
-        { name: 'Spirit B (Fake)', detail: 'pipe', sayings: ['Three (Fake)'] },
+        {
+          name: 'Spirit A (Fake)',
+          look: { ...DEFAULT_LOOK, facialHair: 'beard' },
+          sayings: ['One (Fake)', 'Two (Fake)'],
+        },
+        { name: 'Spirit B (Fake)', look: DEFAULT_LOOK, sayings: ['Three (Fake)'] },
       ];
       const put = (payload: object, cookies = admin) =>
         app.inject({ method: 'PUT', url: '/admin/game/ghosts', headers: w, cookies, payload });

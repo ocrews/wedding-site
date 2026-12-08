@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { CharacterCreator, Preview } from '../_game/character-creator';
-import type { Ghost } from '@wedding/schema/game';
+import type { Ghost } from '@wedding/schema/avatar';
 import type { ContentSection, Household } from '../_guest/types';
 import { GameView } from './game-view';
 import type { Couple, Other, Player } from './types';
