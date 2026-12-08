@@ -72,8 +72,11 @@ export function transcriptCues(transcript: string, duration: number) {
     .map((l) => l.trim())
     .filter(Boolean);
   const timed = lines.map((l) => {
-    const m = l.match(/^(\d{1,2}):(\d{2})\s+(.*)$/);
-    return m ? { at: Number(m[1]) * 60 + Number(m[2]), text: m[3]! } : { at: null, text: l };
+    // Match only the time prefix (no backtracking over the rest), then trim what follows.
+    const m = /^(\d{1,2}):(\d{2})\s/.exec(l);
+    return m
+      ? { at: Number(m[1]) * 60 + Number(m[2]), text: l.slice(m[0].length).trim() }
+      : { at: null, text: l };
   });
   const allTimed = timed.length > 0 && timed.every((t) => t.at !== null);
   const step = timed.length ? duration / timed.length : 0;
