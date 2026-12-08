@@ -1,7 +1,6 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element -- local previews (blob: URLs) */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_BYTES, uploadOne } from './api';
 
 /**
@@ -23,8 +22,6 @@ export function UploadSheet({
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const input = useRef<HTMLInputElement>(null);
-  const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
@@ -97,13 +94,8 @@ export function UploadSheet({
           }}
         />
         <div className="grid grid-cols-4 gap-2">
-          {previews.map((u, i) => (
-            <img
-              key={u}
-              src={u}
-              alt={`Selected photo ${i + 1}`}
-              className="aspect-square w-full rounded-lg object-cover"
-            />
+          {files.map((f, i) => (
+            <Thumb key={`${f.name}-${f.size}-${i}`} file={f} label={`Selected photo ${i + 1}`} />
           ))}
           <button
             type="button"
@@ -157,5 +149,49 @@ export function UploadSheet({
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * A preview of a chosen file, decoded and drawn on a canvas (no URL from the file ever reaches
+ * the DOM). Falls back to a plain tile if the browser can't decode it here.
+ */
+function Thumb({ file, label }: { file: File; label: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let live = true;
+    createImageBitmap(file, { imageOrientation: 'from-image' })
+      .then((bmp) => {
+        const cv = ref.current;
+        if (!live || !cv) return bmp.close();
+        const s = Math.min(bmp.width, bmp.height);
+        const c = cv.getContext('2d');
+        c?.drawImage(
+          bmp,
+          (bmp.width - s) / 2,
+          (bmp.height - s) / 2,
+          s,
+          s,
+          0,
+          0,
+          cv.width,
+          cv.height,
+        );
+        bmp.close();
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  return (
+    <canvas
+      ref={ref}
+      width={160}
+      height={160}
+      role="img"
+      aria-label={label}
+      className="aspect-square w-full rounded-lg bg-bg"
+    />
   );
 }
