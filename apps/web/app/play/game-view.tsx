@@ -15,6 +15,7 @@ import type { ContentSection, Household } from '../_guest/types';
 import { type Page, pagesFor } from './dialog';
 import { advance, DialogBox, type DialogState } from './dialog-box';
 import { useGameProgress, useMovementLock, useSound, useToasts } from './hooks';
+import { Corkboard } from './overlays/corkboard';
 import { Backpack } from './overlays/backpack';
 import { Toasts } from './overlays/modal';
 import { PhotoBooth } from './overlays/photo-booth';
@@ -163,6 +164,7 @@ export function GameView({
 
       if (npc.topic === 'scores') return setOverlay({ kind: 'board' });
       if (npc.topic === 'photo') return setOverlay({ kind: 'photo' });
+      if (npc.topic === 'wall') return setOverlay({ kind: 'cork' });
       if (npc.topic === 'trivia')
         return say([
           {
@@ -361,6 +363,7 @@ export function GameView({
           onClose={closeOverlay}
         />
       )}
+      {overlay?.kind === 'cork' && <Corkboard onClose={closeOverlay} />}
       {overlay?.kind === 'trivia' && (
         <Trivia
           guestId={playerId}

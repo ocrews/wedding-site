@@ -66,3 +66,6 @@ next-env.d.ts
 
 # Local Redis snapshots
 *.rdb
+
+# Local photo store (apps/api PHOTOS_DIR default); real photos never go in git.
+data/photos/

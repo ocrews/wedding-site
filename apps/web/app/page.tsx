@@ -68,7 +68,12 @@ export default async function Home() {
     <div id="top" data-theme={site.theme} className="min-h-dvh bg-bg font-body text-text">
       <SiteNav brand={monogram(title)} tabs={sections.map(({ key, label }) => ({ key, label }))} />
       <main className="mx-auto flex max-w-6xl flex-col gap-24 px-4 pb-24">
-        <Hero title={title} site={site} household={h} />
+        <Hero
+          title={title}
+          site={site}
+          household={h}
+          photos={sections.some((sec) => sec.key === 'photos')}
+        />
         {sections.map((sec) => (
           <PageModule key={sec.key} section={sec} household={h} today={today} />
         ))}

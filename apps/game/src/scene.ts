@@ -74,7 +74,7 @@ export interface SceneHooks {
 }
 
 const STEP_MS = 150;
-const FLAT = new Set<Npc['kind']>(['sign', 'board', 'cornhole', 'jar', 'bonfire']);
+const FLAT = new Set<Npc['kind']>(['sign', 'board', 'cornhole', 'jar', 'bonfire', 'cork']);
 
 const GROUND_OF: Record<string, string> = {
   ',': 'meadow',
@@ -310,6 +310,7 @@ export class WorldScene extends Phaser.Scene {
         cornhole: art.cornholeBoard,
         jar: art.fireflyJar,
         bonfire: art.bonfire,
+        cork: art.corkboard,
       };
       const drawFlat = flat[n.kind];
       if (drawFlat) {

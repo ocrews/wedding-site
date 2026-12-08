@@ -92,6 +92,30 @@ output "backup_bucket" {
   value = cloudflare_r2_bucket.backups.name
 }
 
+# Photo wall (ADR-0013): a private bucket. Nothing reads it directly; the api streams photos to
+# signed-in households after checking their session. Its read/write token is created by hand in
+# the dashboard, scoped to this bucket only.
+resource "cloudflare_r2_bucket" "photos" {
+  account_id = var.cloudflare_account_id
+  name       = "wedding-photos"
+  location   = "enam"
+}
+
+resource "cloudflare_r2_bucket_lifecycle" "photos" {
+  account_id  = var.cloudflare_account_id
+  bucket_name = cloudflare_r2_bucket.photos.name
+  rules = [{
+    id                                 = "abort-stale-uploads"
+    enabled                            = true
+    conditions                         = { prefix = "" }
+    abort_multipart_uploads_transition = { condition = { type = "Age", max_age = 86400 } }
+  }]
+}
+
+output "photo_bucket" {
+  value = cloudflare_r2_bucket.photos.name
+}
+
 output "ipv4" {
   value = module.stack.ipv4
 }

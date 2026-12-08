@@ -98,6 +98,7 @@ export type Topic =
   | 'scores'
   | 'trivia'
   | 'photo'
+  | 'wall'
   | `play:${MinigameId}`;
 
 /** Minigames played in the world (trivia is a dialog, not a scene). See @wedding/schema/game. */
@@ -109,7 +110,7 @@ export interface Npc {
   x: number;
   y: number;
   topic: Topic;
-  kind: 'person' | 'sign' | 'owl' | 'board' | 'booth' | 'cornhole' | 'jar' | 'bonfire';
+  kind: 'person' | 'sign' | 'owl' | 'board' | 'booth' | 'cornhole' | 'jar' | 'bonfire' | 'cork';
 }
 
 export const NPCS: readonly Npc[] = [
@@ -173,6 +174,8 @@ export const NPCS: readonly Npc[] = [
   { id: 'jar', name: 'Firefly jar', x: 30, y: 38, topic: 'play:fireflies', kind: 'jar' },
   // G5: the bonfire in the meadow west of the tent, ringed by log benches
   { id: 'bonfire', name: 'Bonfire', x: 6, y: 17, topic: 'play:smores', kind: 'bonfire' },
+  // The photo wall's approved photos, pinned up inside the tent (ADR-0013)
+  { id: 'cork', name: 'Photo corkboard', x: 13, y: 10, topic: 'wall', kind: 'cork' },
 ];
 
 /** Things lying around: picked up by walking onto them (not solid). */

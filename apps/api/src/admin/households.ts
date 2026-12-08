@@ -1,4 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { removeHouseholdPhotos } from '../photos/routes.js';
+import type { PhotoStorage } from '../photos/storage.js';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -17,6 +19,8 @@ export interface HouseholdDeps {
   codes: CodeCrypto;
   /** Origin printed on slips and encoded in their QR codes. */
   slipBaseUrl: string;
+  /** Photo storage (ADR-0013); a deleted household's photo files are removed too. */
+  photos?: PhotoStorage;
 }
 
 type Db = NodePgDatabase;
@@ -316,6 +320,7 @@ export function householdRoutes(app: FastifyInstance, deps: HouseholdDeps): void
     pre,
     handle(async (req, reply) => {
       const { id } = parse(idParam, req.params);
+      if (deps.photos) await removeHouseholdPhotos(db, deps.photos, id);
       await db.transaction(async (tx) => {
         const [gone] = await tx
           .delete(households)

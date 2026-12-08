@@ -63,9 +63,13 @@ services:
       STACK: ${STACK:?STACK must be set (staging, production or pr-N)}
       PUBLIC_ORIGIN: https://${SITE_HOST}
       DATABASE_URL: postgres://wedding:${POSTGRES_PASSWORD}@postgres:5432/wedding
+      # Photos go to R2 when app.env has PHOTOS_S3_*; otherwise (previews) to this volume.
+      PHOTOS_DIR: /data/photos
     env_file:
       - path: app.env
         required: false
+    volumes:
+      - photos:/data/photos
     networks:
       # Every stack's `api` joins the shared edge network, so the bare name `api` is ambiguous
       # there. The web app calls this stack's api by an alias that only exists on its own network.
@@ -84,7 +88,8 @@ services:
       caddy: http://${SITE_HOST}
       caddy.handle_path: /api/*
       caddy.handle_path.reverse_proxy: '{{upstreams 4000}}'
-    mem_limit: 256m
+    # Headroom for resizing uploaded photos (one at a time, see apps/api/src/photos/image.ts).
+    mem_limit: 384m
 
   worker:
     <<: *node
@@ -156,3 +161,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  photos:

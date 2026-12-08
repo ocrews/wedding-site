@@ -134,6 +134,7 @@ export const MODULES = [
   { key: 'story', label: 'Our story', kind: 'items', types: ['story', 'milestone'], on: true },
   { key: 'schedule', label: 'The day', kind: 'items', types: ['event'], on: true },
   { key: 'rsvp', label: 'RSVP', kind: 'widget', types: [], on: true, required: true },
+  { key: 'photos', label: 'Photo wall', kind: 'widget', types: [], on: false },
   {
     key: 'travel',
     label: 'Travel',

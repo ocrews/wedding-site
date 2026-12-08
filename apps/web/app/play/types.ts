@@ -39,6 +39,7 @@ export type Overlay =
   | { kind: 'board'; start?: GameId }
   | { kind: 'trivia' }
   | { kind: 'photo' }
+  | { kind: 'cork' }
   | { kind: 'backpack' }
   | { kind: 'result'; game: SceneGameId; score: number; result: ScoreResult | null };
 

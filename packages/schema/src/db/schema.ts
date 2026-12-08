@@ -217,6 +217,35 @@ export const songVotes = pgTable(
   ],
 );
 
+/**
+ * Photo wall (ADR-0013). Image bytes live in object storage (R2), never in the database or git;
+ * this row holds who/what/status. `household_id` null = uploaded by the couple in admin.
+ */
+export const photos = pgTable(
+  'photos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    householdId: uuid('household_id').references(() => households.id, { onDelete: 'cascade' }),
+    /** Name shown under the photo ("— Sam & Alex"); the household greeting or the couple's. */
+    credit: text('credit').notNull(),
+    caption: text('caption'),
+    /** pending (guest upload) → approved (everyone signed in sees it) or hidden. */
+    status: text('status').notNull().default('pending'),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    bytes: integer('bytes').notNull(),
+    createdAt: created(),
+    decidedAt: ts('decided_at'),
+  },
+  (t) => [
+    index('photos_status_idx').on(t.status, t.createdAt),
+    index('photos_household_idx').on(t.householdId),
+    check('photos_status', sql`${t.status} in ('pending', 'approved', 'hidden')`),
+    check('photos_caption_length', sql`${t.caption} is null or length(${t.caption}) <= 140`),
+    check('photos_credit_length', sql`length(${t.credit}) between 1 and 80`),
+  ],
+);
+
 // ---------------------------------------------------------------- admin + cross-cutting
 
 /** Allowlist for admin sign-in (ADR-0003): keyed on the numeric GitHub user id. */
