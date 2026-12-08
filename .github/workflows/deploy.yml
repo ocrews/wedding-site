@@ -57,6 +57,10 @@ jobs:
           ADMIN_GITHUB_CLIENT_ID: ${{ vars.ADMIN_GITHUB_CLIENT_ID }}
           ADMIN_GITHUB_CLIENT_SECRET: ${{ secrets.ADMIN_GITHUB_CLIENT_SECRET }}
           ADMIN_GITHUB_IDS: ${{ vars.ADMIN_GITHUB_IDS }}
+          # Optional "Sign in with Google" for admin (ADR-0014). The email list is a secret (it's personal).
+          ADMIN_GOOGLE_CLIENT_ID: ${{ vars.ADMIN_GOOGLE_CLIENT_ID }}
+          ADMIN_GOOGLE_CLIENT_SECRET: ${{ secrets.ADMIN_GOOGLE_CLIENT_SECRET }}
+          ADMIN_GOOGLE_EMAILS: ${{ secrets.ADMIN_GOOGLE_EMAILS }}
           # Household code keys. Production values must never change once slips are printed.
           CODE_PEPPER: ${{ secrets.CODE_PEPPER }}
           CODE_ENC_KEY: ${{ secrets.CODE_ENC_KEY }}
@@ -99,6 +103,10 @@ jobs:
           ADMIN_GITHUB_CLIENT_ID: ${{ vars.ADMIN_GITHUB_CLIENT_ID }}
           ADMIN_GITHUB_CLIENT_SECRET: ${{ secrets.ADMIN_GITHUB_CLIENT_SECRET }}
           ADMIN_GITHUB_IDS: ${{ vars.ADMIN_GITHUB_IDS }}
+          # Optional "Sign in with Google" for admin (ADR-0014). The email list is a secret (it's personal).
+          ADMIN_GOOGLE_CLIENT_ID: ${{ vars.ADMIN_GOOGLE_CLIENT_ID }}
+          ADMIN_GOOGLE_CLIENT_SECRET: ${{ secrets.ADMIN_GOOGLE_CLIENT_SECRET }}
+          ADMIN_GOOGLE_EMAILS: ${{ secrets.ADMIN_GOOGLE_EMAILS }}
           # Household code keys. Production values must never change once slips are printed.
           CODE_PEPPER: ${{ secrets.CODE_PEPPER }}
           CODE_ENC_KEY: ${{ secrets.CODE_ENC_KEY }}

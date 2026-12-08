@@ -46,6 +46,27 @@ describe('apiEnvSchema', () => {
       CODE_ENC_KEY: 'e'.repeat(40),
     };
 
+    it('Google sign-in: all three settings together, lowercased emails, only with github', () => {
+      const google = {
+        ADMIN_GOOGLE_CLIENT_ID: '123456789012-abc123def456.apps.googleusercontent.com',
+        ADMIN_GOOGLE_CLIENT_SECRET: 'G'.repeat(30),
+        ADMIN_GOOGLE_EMAILS: 'Partner@Example.test, other@example.test',
+      };
+      expect(parseEnv(apiEnvSchema, { ...gh, ...google }).ADMIN_GOOGLE_EMAILS).toEqual([
+        'partner@example.test',
+        'other@example.test',
+      ]);
+      expect(() =>
+        parseEnv(apiEnvSchema, { ...gh, ADMIN_GOOGLE_CLIENT_ID: google.ADMIN_GOOGLE_CLIENT_ID }),
+      ).toThrow(/ADMIN_GOOGLE_CLIENT_ID/);
+      expect(() =>
+        parseEnv(apiEnvSchema, { ...gh, ...google, ADMIN_GOOGLE_EMAILS: 'not-an-email' }),
+      ).toThrow(/ADMIN_GOOGLE_EMAILS/);
+      expect(() =>
+        parseEnv(apiEnvSchema, { ...valid, STACK: 'pr-3', ADMIN_AUTH: 'fake', ...google }),
+      ).toThrow(/needs ADMIN_AUTH=github/);
+    });
+
     it('defaults to off', () => {
       expect(parseEnv(apiEnvSchema, valid).ADMIN_AUTH).toBe('off');
     });

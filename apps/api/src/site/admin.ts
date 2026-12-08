@@ -17,7 +17,7 @@ export function adminSiteRoutes(app: FastifyInstance, db: NodePgDatabase): void 
   };
   const audit = (req: FastifyRequest, entity: string, entityId: string, action: string) => ({
     actorType: 'admin' as const,
-    actorId: String(req.admin?.githubUserId ?? ''),
+    actorId: req.admin?.actor ?? '',
     entity,
     entityId,
     action,

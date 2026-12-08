@@ -6,6 +6,7 @@ import pg from 'pg';
 import { apiEnvSchema, parseEnv } from '@wedding/schema';
 import { adminUsers, auditLog } from '@wedding/schema/db';
 import { githubOAuth } from './admin/github.js';
+import { googleOAuth } from './admin/google.js';
 import type { AdminAuthConfig, AdminSession } from './admin/routes.js';
 import { redisStore } from './admin/store.js';
 import { buildApp } from './app.js';
@@ -29,6 +30,15 @@ function adminAuth(): AdminAuthConfig {
         github: githubOAuth(env.ADMIN_GITHUB_CLIENT_ID!, env.ADMIN_GITHUB_CLIENT_SECRET!),
         allowedGithubIds: env.ADMIN_GITHUB_IDS,
         publicOrigin: env.PUBLIC_ORIGIN,
+        // parseEnv guarantees all three Google settings together, or none.
+        ...(env.ADMIN_GOOGLE_CLIENT_ID
+          ? {
+              google: {
+                oauth: googleOAuth(env.ADMIN_GOOGLE_CLIENT_ID, env.ADMIN_GOOGLE_CLIENT_SECRET!),
+                allowedEmails: env.ADMIN_GOOGLE_EMAILS,
+              },
+            }
+          : {}),
       };
     case 'fake':
       return { mode: 'fake', publicOrigin: env.PUBLIC_ORIGIN };
@@ -39,25 +49,40 @@ function adminAuth(): AdminAuthConfig {
 
 async function recordLogin(s: AdminSession, requestId: string) {
   await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(adminUsers)
-      .values({
-        githubUserId: s.githubUserId,
-        githubLogin: s.login,
-        displayName: s.name,
-        lastLoginAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: adminUsers.githubUserId,
-        set: { githubLogin: s.login, displayName: s.name, lastLoginAt: sql`now()` },
-      })
-      .returning({ id: adminUsers.id });
+    const [row] =
+      s.provider === 'google'
+        ? await tx
+            .insert(adminUsers)
+            .values({
+              googleSub: s.actor.replace(/^google:/, ''),
+              email: s.email ?? null,
+              displayName: s.name,
+              lastLoginAt: new Date(),
+            })
+            .onConflictDoUpdate({
+              target: adminUsers.googleSub,
+              set: { email: s.email ?? null, displayName: s.name, lastLoginAt: sql`now()` },
+            })
+            .returning({ id: adminUsers.id })
+        : await tx
+            .insert(adminUsers)
+            .values({
+              githubUserId: s.githubUserId,
+              githubLogin: s.login,
+              displayName: s.name,
+              lastLoginAt: new Date(),
+            })
+            .onConflictDoUpdate({
+              target: adminUsers.githubUserId,
+              set: { githubLogin: s.login, displayName: s.name, lastLoginAt: sql`now()` },
+            })
+            .returning({ id: adminUsers.id });
     await tx.insert(auditLog).values({
       actorType: 'admin',
       actorId: row?.id ?? null,
       entity: 'admin_session',
       action: 'login',
-      after: { githubUserId: s.githubUserId, fake: s.fake },
+      after: { provider: s.provider, githubUserId: s.githubUserId, fake: s.fake },
       requestId,
     });
   });

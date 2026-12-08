@@ -78,7 +78,7 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
       if (!row) return false;
       await tx.insert(auditLog).values({
         actorType: 'admin',
-        actorId: String(req.admin?.githubUserId ?? ''),
+        actorId: req.admin?.actor ?? '',
         entity: 'guest_message',
         entityId: row.id,
         action: b.data.status === 'approved' ? 'approve' : 'hide',
@@ -121,7 +121,7 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
         });
       await tx.insert(auditLog).values({
         actorType: 'admin',
-        actorId: String(req.admin?.githubUserId ?? ''),
+        actorId: req.admin?.actor ?? '',
         entity: 'couple_avatar',
         entityId: String(slot),
         action: 'save',
@@ -144,7 +144,7 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
         });
       await tx.insert(auditLog).values({
         actorType: 'admin',
-        actorId: String(req.admin?.githubUserId ?? ''),
+        actorId: req.admin?.actor ?? '',
         entity: 'game_settings',
         entityId: 'weddingMode',
         action: b.data.weddingMode ? 'enable' : 'disable',
@@ -163,7 +163,7 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
   ) =>
     tx.insert(auditLog).values({
       actorType: 'admin',
-      actorId: String(req.admin?.githubUserId ?? ''),
+      actorId: req.admin?.actor ?? '',
       entity,
       entityId,
       action,

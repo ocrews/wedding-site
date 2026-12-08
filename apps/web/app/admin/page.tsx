@@ -7,7 +7,7 @@ export const metadata = { title: 'Admin' };
 
 type Me =
   | { ok: true; login: string; name: string | null; fake: boolean }
-  | { ok: false; mode: 'github' | 'fake' | 'off' | 'unknown' };
+  | { ok: false; mode: 'github' | 'fake' | 'off' | 'unknown'; google: boolean };
 
 async function whoAmI(): Promise<Me> {
   const session = (await cookies()).get('__Host-admin')?.value;
@@ -30,9 +30,10 @@ async function whoAmI(): Promise<Me> {
     return {
       ok: false,
       mode: mode === 'github' || mode === 'fake' || mode === 'off' ? mode : 'unknown',
+      google: Array.isArray(body.providers) && body.providers.includes('google'),
     };
   } catch {
-    return { ok: false, mode: 'unknown' };
+    return { ok: false, mode: 'unknown', google: false };
   }
 }
 
@@ -62,9 +63,16 @@ export default async function AdminPage() {
           <AdminTabs />
         </>
       ) : me.mode === 'github' ? (
-        <a className={button} href="/api/admin/auth/login">
-          Sign in with GitHub
-        </a>
+        <div className="flex flex-col items-center gap-3">
+          <a className={button} href="/api/admin/auth/login">
+            Sign in with GitHub
+          </a>
+          {me.google && (
+            <a className={button} href="/api/admin/auth/google/login">
+              Sign in with Google
+            </a>
+          )}
+        </div>
       ) : me.mode === 'fake' ? (
         <form method="post" action="/api/admin/auth/fake-login">
           <button type="submit" className={button}>

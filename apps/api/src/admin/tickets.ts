@@ -61,7 +61,7 @@ export function adminTicketRoutes(app: FastifyInstance, db: NodePgDatabase): voi
       if (!row) return false;
       await tx.insert(auditLog).values({
         actorType: 'admin',
-        actorId: String(req.admin?.githubUserId ?? ''),
+        actorId: req.admin?.actor ?? '',
         entity: 'ticket',
         entityId: row.id,
         action: b.data.status ?? 'note',
