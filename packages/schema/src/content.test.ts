@@ -84,3 +84,22 @@ describe('content schemas', () => {
     expect(siteSettingsSchema.safeParse({ theme: 'disco' }).success).toBe(false);
   });
 });
+
+describe('story transcript cues', async () => {
+  const { transcriptCues, storySettingsSchema } = await import('./story.js');
+  it('spreads untimed lines evenly and honours times when every line has one', () => {
+    expect(transcriptCues('Hi\nWe met\nCome party', 30)).toEqual([
+      { start: 0, end: 10, text: 'Hi' },
+      { start: 10, end: 20, text: 'We met' },
+      { start: 20, end: 30, text: 'Come party' },
+    ]);
+    expect(transcriptCues('0:00 Hi\n0:12 We met', 40)).toEqual([
+      { start: 0, end: 12, text: 'Hi' },
+      { start: 12, end: 40, text: 'We met' },
+    ]);
+    expect(transcriptCues('', 30)).toEqual([]);
+  });
+  it('story settings default to the 8-bit pages', () => {
+    expect(storySettingsSchema.parse({})).toMatchObject({ mode: 'pages', names: '' });
+  });
+});

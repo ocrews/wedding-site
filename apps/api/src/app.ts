@@ -5,6 +5,7 @@ import type { HealthResponse, ReadyResponse } from '@wedding/schema';
 import { contentRoutes } from './admin/content.js';
 import { adminGameRoutes } from './admin/game.js';
 import { adminPhotoRoutes } from './photos/routes.js';
+import { adminStoryRoutes } from './story/routes.js';
 import { adminSiteRoutes } from './site/admin.js';
 import { adminTicketRoutes } from './admin/tickets.js';
 import { type HouseholdDeps, householdRoutes } from './admin/households.js';
@@ -74,7 +75,10 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
         householdRoutes(scope, households);
         contentRoutes(scope, households.db);
         adminGameRoutes(scope, households.db);
-        if (households.photos) adminPhotoRoutes(scope, households.db, households.photos);
+        if (households.photos) {
+          adminPhotoRoutes(scope, households.db, households.photos);
+          adminStoryRoutes(scope, households.db, households.photos);
+        }
         adminSiteRoutes(scope, households.db);
         adminTicketRoutes(scope, households.db);
       });

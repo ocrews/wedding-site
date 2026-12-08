@@ -273,6 +273,13 @@ export function GameView({
           ...world.current,
         });
         setLoading(false);
+        // "RSVP (the fun way)" from the home page lands here with ?rsvp=1: the DJ opens at once.
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('rsvp') === '1') {
+          url.searchParams.delete('rsvp');
+          window.history.replaceState(null, '', url);
+          if (hhRef.current) setRsvpOpen(true);
+        }
       })
       .catch(() => setFailed(true));
     return () => {

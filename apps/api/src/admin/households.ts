@@ -41,6 +41,8 @@ const patchBody = z.object({
   maxExtraGuests: z.number().int().min(0).max(MAX_EXTRA_GUESTS).optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
   mailed: z.boolean().optional(),
+  /** Simple mode (ADR-0015): no story; the page opens at the plain RSVP form. */
+  simpleMode: z.boolean().optional(),
 });
 const guestBody = z.object({ firstName: name });
 const guestPatch = z.object({ version: z.number().int().positive(), firstName: name });
@@ -181,6 +183,8 @@ export function householdRoutes(app: FastifyInstance, deps: HouseholdDeps): void
         slipPrintedAt: households.slipPrintedAt,
         mailedAt: households.mailedAt,
         isTest: households.isTest,
+        simpleMode: households.simpleMode,
+        storyWatchedAt: households.storyWatchedAt,
       })
       .from(households)
       .orderBy(asc(households.number));
@@ -287,6 +291,7 @@ export function householdRoutes(app: FastifyInstance, deps: HouseholdDeps): void
             ...(body.maxExtraGuests !== undefined && { maxExtraGuests: body.maxExtraGuests }),
             ...(body.notes !== undefined && { notes: body.notes || null }),
             ...(body.mailed !== undefined && { mailedAt: body.mailed ? new Date() : null }),
+            ...(body.simpleMode !== undefined && { simpleMode: body.simpleMode }),
           };
           const [after] = await tx
             .update(households)

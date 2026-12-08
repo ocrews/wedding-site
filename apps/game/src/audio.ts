@@ -18,6 +18,17 @@ type Sfx =
 
 const NOTE = (n: number) => 440 * 2 ** ((n - 69) / 12); // MIDI → Hz
 
+/** A looping tune: 16 steps per bar, one chord per bar. All original. */
+export interface Tune {
+  bpm: number;
+  chords: number[][];
+  melody: (number | null)[];
+  /** Melody voice and how much of the arpeggio/hats to play (0 = none). */
+  lead: OscillatorType;
+  arp: number;
+  hats: number;
+}
+
 // 4 bars × 16 steps. Chords C, Am, F, G; the melody and bass are written for this game.
 const CHORDS = [
   [60, 64, 67],
@@ -91,10 +102,42 @@ const MELODY: (number | null)[] = [
   74,
   null,
 ];
-const BPM = 112;
-const STEP_S = 60 / BPM / 4;
+const PARTY: Tune = {
+  bpm: 112,
+  chords: CHORDS,
+  melody: MELODY,
+  lead: 'square',
+  arp: 0.12,
+  hats: 0.25,
+};
 
-class Chip {
+/** A slow, warm fireside waltz-ish loop for "Our story" (F, C, Dm, Bb). */
+export const FIRESIDE: Tune = {
+  bpm: 66,
+  chords: [
+    [53, 57, 60],
+    [48, 52, 55],
+    [50, 53, 57],
+    [46, 50, 53],
+  ],
+  // prettier-ignore
+  melody: [
+    72, null, null, null, 69, null, 72, null, 74, null, null, null, 72, null, null, null,
+    67, null, null, null, 64, null, 67, null, 72, null, null, null, 67, null, null, null,
+    69, null, null, null, 65, null, 69, null, 74, null, 72, null, 69, null, null, null,
+    70, null, null, null, 74, null, 72, null, 70, null, 69, null, 65, null, null, null,
+  ],
+  lead: 'triangle',
+  arp: 0.08,
+  hats: 0,
+};
+
+export class Chip {
+  private readonly stepS: number;
+  constructor(private readonly tune: Tune = PARTY) {
+    this.stepS = 60 / tune.bpm / 4;
+  }
+
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private on = false;
@@ -174,8 +217,8 @@ class Chip {
       const ctx = this.ctx!;
       while (this.nextAt < ctx.currentTime + 0.2) {
         this.playStep(this.step, this.nextAt);
-        this.step = (this.step + 1) % MELODY.length;
-        this.nextAt += STEP_S;
+        this.step = (this.step + 1) % this.tune.melody.length;
+        this.nextAt += this.stepS;
       }
     }, 50);
   }
@@ -186,14 +229,39 @@ class Chip {
   }
 
   private playStep(i: number, at: number) {
+    const t = this.tune;
+    const step = this.stepS;
     const bar = Math.floor(i / 16);
     const s = i % 16;
-    const chord = CHORDS[bar]!;
-    const m = MELODY[i];
-    if (m) this.tone(NOTE(m), at, STEP_S * 1.6, 'square', 0.35);
-    if (s % 4 === 0) this.tone(NOTE(chord[0]! - 24), at, STEP_S * 3, 'triangle', 0.9);
-    if (s % 2 === 1) this.tone(NOTE(chord[(s >> 1) % 3]! - 12), at, STEP_S * 0.8, 'square', 0.12);
-    if (s % 4 === 2) this.noise(at, 0.04, 0.25);
+    const chord = t.chords[bar % t.chords.length]!;
+    const m = t.melody[i];
+    if (m)
+      this.tone(
+        NOTE(m),
+        at,
+        step * (t.lead === 'triangle' ? 3 : 1.6),
+        t.lead,
+        t.lead === 'triangle' ? 0.8 : 0.35,
+      );
+    if (s % 4 === 0) this.tone(NOTE(chord[0]! - 24), at, step * 3, 'triangle', 0.9);
+    if (t.arp && s % 2 === 1)
+      this.tone(
+        NOTE(chord[(s >> 1) % 3]! - 12),
+        at,
+        step * 0.8,
+        t.lead === 'triangle' ? 'sine' : 'square',
+        t.arp,
+      );
+    if (t.hats && s % 4 === 2) this.noise(at, 0.04, t.hats);
+  }
+
+  /** Stop everything (used when a player closes). */
+  stop() {
+    this.stopMusic();
+    this.on = false;
+    void this.ctx?.close();
+    this.ctx = null;
+    this.master = null;
   }
 
   /** Beat clock for the dance-off: seconds of audio time (falls back to performance.now). */
