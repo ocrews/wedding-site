@@ -20,7 +20,16 @@ export const GAMES = {
   fireflies: { name: 'Fireflies', max: 120, unit: 'caught', scene: true },
   smores: { name: 'S’mores', max: 60, unit: 'perfect', scene: true },
   trivia: { name: 'Couple trivia', max: 50, unit: 'right', scene: false },
+  /** Chicken roundup: seconds of play to herd the whole flock (lower is better). */
+  chickens: { name: 'Chicken roundup', max: 36_000, unit: 's', scene: false, lower: true },
 } as const;
+/** Games where a lower score wins (a time). */
+export const lowerWins = (g: GameId) => 'lower' in GAMES[g];
+/** A score as people read it: "1,200 pts", or "12:05" for times. */
+export function formatScore(g: GameId, n: number) {
+  if (GAMES[g].unit === 's') return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  return `${n.toLocaleString('en-US')} ${GAMES[g].unit}`;
+}
 export type GameId = keyof typeof GAMES;
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
 /** Games played as scenes in the game engine. */
@@ -92,6 +101,12 @@ export const UNLOCKS = {
     slot: 'held',
   },
   crown: { name: 'Trivia crown', how: 'Take the couple quiz', from: 'game:trivia', slot: 'hat' },
+  chickenhat: {
+    name: 'Chicken hat',
+    how: 'Herd all 12 chickens into the coop',
+    from: 'game:chickens',
+    slot: 'hat',
+  },
   lantern: { name: 'Lantern', how: 'Help the Innkeeper', from: 'quest:lantern', slot: 'held' },
   headphones: { name: 'Headphones', how: 'Help the DJ', from: 'quest:record', slot: 'hat' },
   cowboyhat: {
@@ -123,14 +138,35 @@ export const itemsIn = (slot: Slot) => ITEM_IDS.filter((id) => ITEMS[id].slot ==
 export const unlockFor = (from: string): UnlockId | undefined =>
   UNLOCK_IDS.find((id) => UNLOCKS[id].from === from);
 
+/**
+ * Chicken roundup: each player has the same flock of 12 wandering the grounds. Herded chickens
+ * stay in the coop for good. Kinds: lazy hens, skittish ones, and a rooster who pecks back.
+ */
+export const CHICKEN_KINDS = { hen: 8, skittish: 3, rooster: 1 } as const;
+export type ChickenKind = keyof typeof CHICKEN_KINDS;
+export const CHICKEN_IDS = Object.entries(CHICKEN_KINDS).flatMap(([k, n]) =>
+  Array.from({ length: n }, (_, i) => `${k}-${i + 1}`),
+);
+export const chickenKind = (id: string) => id.split('-')[0] as ChickenKind;
+/** Play time credited per chicken is capped (a tab left open doesn't count against you). */
+export const CHICKEN_MAX_MS = 10 * 60_000;
+
 /** Per-guest progress, as the API returns it. */
 export interface GameProgress {
   unlocked: UnlockId[];
   gnomes: string[];
   quests: Partial<Record<QuestId, QuestStep>>;
   best: Partial<Record<GameId, number>>;
+  /** Chickens already in the coop. */
+  chickens: string[];
 }
-export const EMPTY_PROGRESS: GameProgress = { unlocked: [], gnomes: [], quests: {}, best: {} };
+export const EMPTY_PROGRESS: GameProgress = {
+  unlocked: [],
+  gnomes: [],
+  quests: {},
+  best: {},
+  chickens: [],
+};
 
 export const scoreBody = z.object({
   game: z.enum(SCENE_GAME_IDS as [SceneGameId, ...SceneGameId[]]),
@@ -145,6 +181,16 @@ export const progressBody = z.discriminatedUnion('event', [
     step: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   }),
   z.object({ event: z.literal('mushroom') }),
+  /** A chicken went into the coop; `ms` = play time since the previous one (or since starting). */
+  z.object({
+    event: z.literal('chicken'),
+    id: z.enum(CHICKEN_IDS as [string, ...string[]]),
+    ms: z
+      .number()
+      .int()
+      .min(0)
+      .max(24 * 3_600_000),
+  }),
 ]);
 export type ProgressEvent = z.infer<typeof progressBody>;
 

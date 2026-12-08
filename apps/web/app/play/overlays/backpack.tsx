@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  formatScore,
   GAME_IDS,
   GAMES,
   type GameProgress,
@@ -59,7 +60,7 @@ export function Backpack({
           <li key={g} className="flex justify-between">
             <span>{GAMES[g].name}</span>
             <span className="font-mono">
-              {progress.best[g] != null ? `${progress.best[g]} ${GAMES[g].unit}` : '—'}
+              {progress.best[g] != null ? formatScore(g, progress.best[g]) : '—'}
             </span>
           </li>
         ))}

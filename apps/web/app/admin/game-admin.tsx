@@ -1,8 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { type AvatarLook, COUPLE_SLOTS } from '@wedding/schema/avatar';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GHOST_H, GHOST_W, ghostCharacter } from '@wedding/game/art';
+import {
+  type AvatarLook,
+  COUPLE_SLOTS,
+  GHOST_SAYINGS_MAX,
+  type Ghost,
+} from '@wedding/schema/avatar';
 import { FUN_HINT_MAX } from '@wedding/schema/game';
 import { CharacterCreator, Preview } from '../_game/character-creator';
 import { MessagesAdmin } from './messages-admin';
@@ -39,6 +45,7 @@ export function GameAdmin() {
     couple: Couple[];
     weddingMode: boolean;
     funHint: string;
+    ghosts: Ghost[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -46,7 +53,7 @@ export function GameAdmin() {
 
   useEffect(() => {
     let alive = true;
-    api<{ couple: Couple[]; weddingMode: boolean; funHint: string }>('/game').then(
+    api<{ couple: Couple[]; weddingMode: boolean; funHint: string; ghosts: Ghost[] }>('/game').then(
       (d) => alive && setData(d),
       (e: unknown) => alive && setError((e as Error).message),
     );
@@ -93,6 +100,19 @@ export function GameAdmin() {
         onSave={async (funHint) => {
           try {
             await api('/game/settings', 'PUT', { funHint });
+            reload();
+          } catch (e) {
+            setError((e as Error).message);
+          }
+        }}
+      />
+      <GhostsAdmin
+        key={JSON.stringify(data.ghosts)}
+        ghosts={data.ghosts}
+        onSave={async (ghosts) => {
+          try {
+            setError(null);
+            await api('/game/ghosts', 'PUT', { ghosts });
             reload();
           } catch (e) {
             setError((e as Error).message);
@@ -260,6 +280,132 @@ function FunHint({ value, onSave }: { value: string; onSave: (v: string) => Prom
           Save
         </button>
       </div>
+    </section>
+  );
+}
+
+/** A ghost as it appears in the game (front and side). */
+function GhostPreview({ look, scale = 3 }: { look: AvatarLook; scale?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const c = cv.getContext('2d')!;
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.imageSmoothingEnabled = false;
+    (['down', 'right'] as const).forEach((d, i) => {
+      const tmp = document.createElement('canvas');
+      tmp.width = GHOST_W;
+      tmp.height = GHOST_H;
+      ghostCharacter(tmp.getContext('2d', { willReadFrequently: true })!, look, d, 1);
+      c.globalAlpha = 0.85;
+      c.drawImage(tmp, i * (GHOST_W + 4) * scale, 0, GHOST_W * scale, GHOST_H * scale);
+    });
+  }, [look, scale]);
+  return (
+    <canvas
+      ref={ref}
+      width={2 * (GHOST_W + 4) * scale}
+      height={GHOST_H * scale}
+      className="rounded-lg bg-[#68ad4f] [image-rendering:pixelated]"
+      role="img"
+      aria-label="Ghost preview"
+    />
+  );
+}
+
+/**
+ * The two ghosts drifting around the map: each one's look (the character creator; the game
+ * shows them from the waist up, pale, with a tail and a halo), name, and sayings that rotate.
+ */
+function GhostsAdmin({
+  ghosts,
+  onSave,
+}: {
+  ghosts: Ghost[];
+  onSave: (g: Ghost[]) => Promise<void>;
+}) {
+  const pad = (g: Ghost) => ({
+    ...g,
+    sayings: [...g.sayings, ...Array(GHOST_SAYINGS_MAX).fill('')].slice(0, GHOST_SAYINGS_MAX),
+  });
+  const [form, setForm] = useState(() => ghosts.map(pad));
+  const [editing, setEditing] = useState<number | null>(null);
+  const set = (i: number, patch: Partial<Ghost>) =>
+    setForm((f) => f.map((g, j) => (j === i ? { ...g, ...patch } : g)));
+  const clean = form.map((g) => ({
+    ...g,
+    sayings: g.sayings.map((x) => x.trim()).filter(Boolean),
+  }));
+  const valid = clean.every((g) => g.name.trim() && g.sayings.length > 0);
+  return (
+    <section className={`${card} flex flex-col gap-3`}>
+      <div className="font-display text-xl">Ghosts</div>
+      <p className="text-sm text-muted">
+        Two friendly spirits drift around the map. Talk to one and you hear his next saying (each
+        device remembers where it left off). Changes go live when you press Save ghosts.
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {form.map((g, i) => (
+          <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <div className="flex items-end gap-3">
+              <GhostPreview look={g.look} />
+              <button
+                className="rounded-full border border-accent px-3 py-1 text-xs"
+                onClick={() => setEditing(editing === i ? null : i)}
+              >
+                {editing === i ? 'Close' : 'Change look'}
+              </button>
+            </div>
+            <label className="flex flex-col gap-1 text-sm">
+              Name
+              <input
+                maxLength={40}
+                value={g.name}
+                onChange={(e) => set(i, { name: e.target.value })}
+                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
+              />
+            </label>
+            <span className="text-sm">Sayings</span>
+            {g.sayings.map((line, k) => (
+              <input
+                key={k}
+                aria-label={`Saying ${k + 1}`}
+                maxLength={200}
+                value={line}
+                placeholder={k === 0 ? 'Words of wisdom…' : 'Optional'}
+                onChange={(e) =>
+                  set(i, { sayings: g.sayings.map((x, m) => (m === k ? e.target.value : x)) })
+                }
+                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      {editing !== null && (
+        <div className="rounded-xl border border-line p-3">
+          <div className="mb-2 text-sm text-muted">
+            {form[editing]!.name}: the game shows the waist up.
+          </div>
+          <CharacterCreator
+            key={editing}
+            initial={form[editing]!.look}
+            saveLabel="Use this look"
+            onSave={(look) => {
+              set(editing, { look });
+              setEditing(null);
+            }}
+          />
+        </div>
+      )}
+      <button
+        className="self-start rounded-full bg-accent px-4 py-1.5 text-sm text-surface disabled:opacity-30"
+        disabled={!valid}
+        onClick={() => void onSave(clean)}
+      >
+        Save ghosts
+      </button>
     </section>
   );
 }

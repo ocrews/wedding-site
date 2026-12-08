@@ -358,6 +358,58 @@ export function shed(c: Ctx, w: number, h: number) {
   outline(c);
 }
 
+/**
+ * The chicken coop: a little plank house with a shingled roof and an open gate (with a ramp) at
+ * `gate` tiles from the left on the bottom row.
+ */
+export function coop(c: Ctx, w: number, h: number, gate: number) {
+  const W = w * 16;
+  const H = h * 16;
+  px(c, 1, 5, PAL.bark, W - 2, H - 6);
+  for (let x = 3; x < W - 2; x += 4) px(c, x, 6, PAL.barkDark, 1, H - 8);
+  px(c, 0, 1, PAL.stoneDark, W, 6);
+  for (let x = 1; x < W; x += 5) px(c, x, 2, PAL.stone, 3, 1);
+  for (let x = 3; x < W; x += 5) px(c, x, 4, PAL.stone, 3, 1);
+  px(c, W / 2 - 3, 9, PAL.hay, 6, 4);
+  px(c, W / 2 - 3, 9, PAL.barkDark, 6, 1);
+  const gx = gate * 16 + 3;
+  px(c, gx, H - 13, PAL.ink, 10, 12);
+  px(c, gx + 1, H - 6, PAL.hayDark, 8, 2);
+  px(c, gx - 1, H - 2, PAL.plank, 12, 2);
+  outline(c);
+}
+
+/** A chicken (16×16), facing right; flip the image for left. Frame 1 is mid-step. */
+export function chicken(c: Ctx, kind: 'hen' | 'skittish' | 'rooster', frame: 0 | 1) {
+  const body = kind === 'rooster' ? PAL.roofLight : kind === 'skittish' ? PAL.khaki : PAL.white;
+  const wing = kind === 'rooster' ? PAL.roofDark : kind === 'skittish' ? PAL.khakiDark : PAL.stem;
+  if (kind === 'rooster') {
+    px(c, 2, 4, PAL.leaf, 2, 4);
+    px(c, 1, 3, PAL.ink, 2, 3);
+    px(c, 3, 2, PAL.teal, 2, 3);
+  }
+  ellipse(c, 7, 10, 5, 3, body);
+  px(c, 9, 4, body, 4, 5);
+  px(c, 5, 9, wing, 4, 2);
+  if (kind === 'skittish')
+    for (const [x, y] of [
+      [4, 9],
+      [7, 11],
+      [10, 9],
+    ] as const)
+      px(c, x, y, PAL.bark);
+  px(c, 11, 5, PAL.ink);
+  px(c, 13, 6, PAL.gold, 2, 1);
+  px(c, 10, kind === 'rooster' ? 1 : 3, PAL.red, 2, kind === 'rooster' ? 3 : 1);
+  px(c, 12, 7, PAL.red, 1, 2);
+  px(c, frame ? 5 : 6, 13, PAL.gold, 1, 2);
+  px(c, frame ? 9 : 8, 13, PAL.gold, 1, 2);
+  outline(c);
+  c.globalCompositeOperation = 'destination-over';
+  ellipse(c, 7, 15, 4, 1, PAL.shadow);
+  c.globalCompositeOperation = 'source-over';
+}
+
 export function fountain(c: Ctx, w: number, h: number) {
   const W = w * 16;
   const H = h * 16;
@@ -1083,6 +1135,15 @@ export const ITEM_ART: Record<ItemId, Draw> = {
     px(c, 5, -2, PAL.roof, 6, 1);
     px(c, 4, -1, PAL.roofLight, 8, 2);
   },
+  chickenhat: (c) => {
+    // A little hen nesting on your head.
+    ellipse(c, 8, -1, 4, 2, PAL.white);
+    px(c, 10, -4, PAL.white, 3, 3);
+    px(c, 11, -5, PAL.red, 2, 1);
+    px(c, 13, -3, PAL.gold, 1, 1);
+    px(c, 11, -3, PAL.ink, 1, 1);
+    px(c, 4, 1, PAL.hay, 9, 1);
+  },
   mushroomcap: (c) => {
     ellipse(c, 8, -1, 6, 2, PAL.roof);
     px(c, 3, 1, PAL.stem, 10, 1);
@@ -1407,4 +1468,79 @@ export function emoteIcon(c: Ctx, kind: 'wave' | 'dance' | 'cheer' | 'heart') {
     px(c, 5, 8, PAL.gold, 2, 1);
   }
   outline(c);
+}
+
+// ---- ghosts (a tribute): a regular character from the waist up, a wispy tail below, a halo
+
+export const GHOST_W = CHAR_W;
+export const GHOST_H = 40;
+const GHOST_PAD = 5; // headroom for the halo
+/** The tail below the waist, row by row ('X' body, 's' shade). It hooks to one side and up. */
+const GHOST_TAIL = [
+  '....XXXXXXXX....',
+  '....XXXXXXXX....',
+  '....XXXXXXXs....',
+  '.....XXXXXXs....',
+  '.....XXXXXs.....',
+  '......XXXXs.....',
+  '......XXXXs...X.',
+  '.......XXXX..XX.',
+  '........XXXXXXs.',
+  '.........XXXXs..',
+  '...........ss...',
+];
+
+/**
+ * A ghost: the character's own look from the waist up in pale, washed-out colours (outlines a
+ * soft slate), a white tail that sways with `frame` (0–3), and a halo. The scene draws it a little
+ * see-through. Original design.
+ */
+export function ghostCharacter(c: Ctx, look: AvatarLook, dir: Dir, frame: number) {
+  const src = document.createElement('canvas');
+  src.width = CHAR_W;
+  src.height = CHAR_H;
+  const sc = src.getContext('2d', { willReadFrequently: true })!;
+  character(sc, look, dir, 0);
+  const waist = Y0 + 16;
+  const img = sc.getImageData(0, 0, CHAR_W, waist);
+  const d = img.data;
+  let top = waist;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    top = Math.min(top, Math.floor(i / 4 / CHAR_W));
+    const [r, g, b] = [d[i]!, d[i + 1]!, d[i + 2]!];
+    if (r < 40 && g < 40 && b < 50) {
+      d[i] = 70;
+      d[i + 1] = 84;
+      d[i + 2] = 104;
+    } else {
+      d[i] = r + (255 - r) * 0.55;
+      d[i + 1] = g + (255 - g) * 0.55;
+      d[i + 2] = b + (255 - b) * 0.6;
+    }
+    d[i + 3] = 255;
+  }
+  // tail first (with its own soft outline), then the body over it
+  const t = document.createElement('canvas');
+  t.width = GHOST_W;
+  t.height = GHOST_H;
+  const tc = t.getContext('2d', { willReadFrequently: true })!;
+  GHOST_TAIL.forEach((row, k) => {
+    const shift =
+      k < 3 ? 0 : Math.round(Math.sin((frame * Math.PI) / 2 + k * 0.35) * Math.min(1.4, k / 6));
+    [...row].forEach((ch, x) => {
+      if (ch !== '.')
+        px(tc, x + shift, GHOST_PAD + waist + k - 1, ch === 's' ? '#dbe6f0' : '#f4f8fc');
+    });
+  });
+  outline(tc, '#8ea3ba');
+  c.drawImage(t, 0, 0);
+  c.clearRect(0, 0, GHOST_W, GHOST_PAD + waist - 1);
+  c.putImageData(img, 0, GHOST_PAD);
+  // the halo, floating just above the head (or hat)
+  const hy = GHOST_PAD + top - 4;
+  px(c, 5, hy, PAL.gold, 6, 1);
+  px(c, 4, hy + 1, PAL.goldLight, 1, 1);
+  px(c, 11, hy + 1, PAL.goldLight, 1, 1);
+  px(c, 5, hy + 2, PAL.gold, 6, 1);
 }

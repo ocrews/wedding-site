@@ -43,4 +43,4 @@ export type Overlay =
   | { kind: 'backpack' }
   | { kind: 'result'; game: SceneGameId; score: number; result: ScoreResult | null };
 
-export const EMPTY_PROGRESS: GameProgress = { unlocked: [], gnomes: [], quests: {}, best: {} };
+export { EMPTY_PROGRESS } from '@wedding/schema/game';

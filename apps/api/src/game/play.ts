@@ -12,6 +12,8 @@ import { storedLook } from './data.js';
 export { storedLook };
 import {
   BASE_ITEMS,
+  CHICKEN_IDS,
+  CHICKEN_MAX_MS,
   GAME_IDS,
   GAMES,
   GNOME_IDS,
@@ -25,6 +27,7 @@ import {
   progressBody,
   scoreBody,
   TRIVIA_MAX,
+  lowerWins,
   unlockFor,
 } from '@wedding/schema/game';
 import {
@@ -63,13 +66,15 @@ export async function readProgress(
   guestIds: string[],
 ): Promise<Map<string, GameProgress>> {
   const out = new Map<string, GameProgress>();
-  for (const id of guestIds) out.set(id, { unlocked: [], gnomes: [], quests: {}, best: {} });
+  for (const id of guestIds)
+    out.set(id, { unlocked: [], gnomes: [], quests: {}, best: {}, chickens: [] });
   if (!guestIds.length) return out;
   const rows = await db.select().from(gameProgress).where(inArray(gameProgress.guestId, guestIds));
   for (const r of rows) {
     const p = out.get(r.guestId)!;
     p.unlocked = asArray<UnlockId>(r.unlocked, UNLOCK_IDS);
     p.gnomes = asArray<string>(r.gnomes, GNOME_IDS);
+    p.chickens = asArray<string>(r.chickens, CHICKEN_IDS);
     const q = (r.quests ?? {}) as Record<string, unknown>;
     for (const [k, v] of Object.entries(q))
       if (k in { lantern: 1, record: 1, apple: 1 } && [1, 2, 3].includes(v as number))
@@ -105,6 +110,8 @@ async function lockProgress(tx: Tx, guestId: string) {
     unlocked: asArray<UnlockId>(row!.unlocked, UNLOCK_IDS),
     gnomes: asArray<string>(row!.gnomes, GNOME_IDS),
     quests: { ...((row!.quests ?? {}) as Record<string, QuestStep>) },
+    chickens: asArray<string>(row!.chickens, CHICKEN_IDS),
+    chickenMs: row!.chickenMs,
   };
 }
 
@@ -131,7 +138,10 @@ export async function readBoards(db: NodePgDatabase) {
       .innerJoin(households, eq(households.id, guests.householdId))
       .leftJoin(avatars, eq(avatars.guestId, guests.id))
       .where(and(eq(gameScores.game, game), eq(households.isTest, false)))
-      .orderBy(desc(gameScores.best), asc(gameScores.updatedAt))
+      .orderBy(
+        lowerWins(game) ? asc(gameScores.best) : desc(gameScores.best),
+        asc(gameScores.updatedAt),
+      )
       .limit(BOARD_SIZE);
     boards[game] = rows.map((r) => ({
       firstName: r.firstName,
@@ -228,6 +238,19 @@ export function playRoutes(scope: FastifyInstance, db: NodePgDatabase, authed: A
           if (ev.step !== cur + 1) throw new PlayError(409, { error: 'quest_out_of_order' });
           await save({ quests: { ...p.quests, [ev.quest]: ev.step } });
           return ev.step === 3 ? grant(tx, guestId, `quest:${ev.quest}`) : null;
+        }
+        if (ev.event === 'chicken') {
+          if (p.chickens.includes(ev.id)) return null; // already home (idempotent)
+          const chickens = [...p.chickens, ev.id];
+          const chickenMs = p.chickenMs + Math.min(ev.ms, CHICKEN_MAX_MS);
+          await save({ chickens, chickenMs });
+          if (chickens.length < CHICKEN_IDS.length) return null;
+          // The whole flock is home: the time goes on the board (once) and the hat unlocks.
+          await tx
+            .insert(gameScores)
+            .values({ guestId, game: 'chickens', best: Math.max(1, Math.round(chickenMs / 1000)) })
+            .onConflictDoNothing();
+          return grant(tx, guestId, 'game:chickens');
         }
         return grant(tx, guestId, 'mushroom');
       });

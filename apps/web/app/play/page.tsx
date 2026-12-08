@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { AvatarLook } from '@wedding/schema/avatar';
+import type { AvatarLook, Ghost } from '@wedding/schema/avatar';
 import type { GameProgress } from '@wedding/schema/game';
 import type { ContentSection, Household } from '../_guest/types';
 import { type Couple, type Other, PlayClient, type Player } from './play-client';
@@ -28,6 +28,7 @@ interface GameData {
   couple: Couple[];
   weddingMode: boolean;
   funHint?: string;
+  ghosts?: Ghost[];
 }
 
 export default async function Play({ searchParams }: { searchParams: Promise<{ as?: string }> }) {
@@ -66,6 +67,7 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
           couple={game.couple}
           others={[]}
           weddingMode={game.weddingMode}
+          ghosts={game.ghosts}
           household={null}
         />
       );
@@ -109,6 +111,7 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
       others={game.others}
       weddingMode={game.weddingMode}
       funHint={game.funHint}
+      ghosts={game.ghosts}
       household={h}
     />
   );

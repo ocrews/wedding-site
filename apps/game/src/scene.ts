@@ -3,8 +3,10 @@ import type { AvatarLook } from '@wedding/schema/avatar';
 import * as art from './art';
 import { chip } from './audio';
 import { MeltPipeline, TRIP_MS, tripAmount } from './fx/melt';
+import { CHICKEN_HOMES, CHICKEN_IDS, chickenKind, decide, nextDecisionMs } from './chickens';
 import { num, PAL, UI } from './theme';
 import {
+  COOP_GATE,
   COUPLE_SPOTS,
   GNOMES,
   HEIGHT,
@@ -26,7 +28,18 @@ import {
 export interface WorldProgress {
   gnomes: readonly string[];
   quests: Partial<Record<'lantern' | 'record' | 'apple', number>>;
+  /** Chickens already in the coop. */
+  chickens?: readonly string[] | undefined;
 }
+
+/** A ghost drifting around the grounds (a tribute; see @wedding/schema/game GHOSTS). */
+export interface GhostCharacter {
+  name: string;
+  look: AvatarLook;
+}
+
+/** Chicken roundup events for the page: one home (with play time since the last), or a peck. */
+export type ChickenEvent = { type: 'home'; id: string; ms: number } | { type: 'peck' };
 
 export type Emote = 'wave' | 'dance' | 'cheer' | 'heart';
 
@@ -74,7 +87,35 @@ export interface SceneHooks {
   onPickup?: ((p: Pickup) => void) | undefined;
   /** Start in the tent instead of at the street (households that have RSVP'd). */
   startAt?: 'tent' | undefined;
+  ghosts?: GhostCharacter[] | undefined;
+  onChicken?: ((e: ChickenEvent) => void) | undefined;
 }
+
+interface LiveChicken {
+  id: string;
+  x: number;
+  y: number;
+  img: Phaser.GameObjects.Image;
+  nextAt: number;
+  busy: boolean;
+}
+
+interface LiveGhost {
+  i: number;
+  name: string;
+  dir: 'down' | 'left' | 'right';
+  frame: number;
+  img: Phaser.GameObjects.Image;
+  glow: Phaser.GameObjects.Arc;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+}
+
+const GHOST_SPEED = 9; // px per second: a slow drift
+const GHOST_TALK_PX = 26;
+const CHICKEN_KEYS = ['hen', 'skittish', 'rooster'] as const;
 
 const STEP_MS = 150;
 const FLAT = new Set<Npc['kind']>(['sign', 'board', 'cornhole', 'jar', 'bonfire', 'cork']);
@@ -181,6 +222,13 @@ export class WorldScene extends Phaser.Scene {
   private emoting = false;
   private tripStart = -1;
   private tripReduced = false;
+  private chickens = new Map<string, LiveChicken>();
+  /** Play time toward the next chicken (counts while chasing, not while idle or in dialogs). */
+  private chickenMs = 0;
+  private chasing = false;
+  private ghosts: LiveGhost[] = [];
+  private ghostTalker: Talker | null = null;
+  private reduced = false;
 
   constructor() {
     super('world');
@@ -189,6 +237,8 @@ export class WorldScene extends Phaser.Scene {
   init(data: SceneHooks) {
     this.hooks = data;
     if (data.progress) this.progress = data.progress;
+    this.reduced =
+      typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (data.startAt === 'tent') {
       const at = tentStart();
       this.pos = { x: at.x, y: at.y };
@@ -242,6 +292,10 @@ export class WorldScene extends Phaser.Scene {
       });
       each('r', (c, g) => art.barn(c, g.w, g.h, g.w * g.h < 20));
       each('S', (c, g) => art.shed(c, g.w, g.h));
+      each('CG', (c, g) => {
+        const gate = g.tiles.find(([x, y]) => tileAt(x, y) === 'G');
+        art.coop(c, g.w, g.h, gate ? gate[0] - g.x : 1);
+      });
       each('o', (c, g) => art.fountain(c, g.w, g.h));
       each('A', (c, g) => art.arch(c, g.w));
       each('K', (c, g) => art.djBooth(c, g.w));
@@ -434,6 +488,9 @@ export class WorldScene extends Phaser.Scene {
     for (const k of ['wave', 'dance', 'cheer', 'heart'] as const)
       this.canvasTexture(`emote-${k}`, 12, 12, (c) => art.emoteIcon(c, k));
 
+    this.createChickens();
+    this.createGhosts();
+
     // --- player
     for (const d of art.DIRS)
       for (const f of [0, 1, 2])
@@ -480,6 +537,220 @@ export class WorldScene extends Phaser.Scene {
     this.updateHint();
   }
 
+  // ------------------------------------------------------------------ chickens
+
+  private createChickens() {
+    for (const k of CHICKEN_KEYS)
+      for (const f of [0, 1] as const)
+        this.canvasTexture(`chicken-${k}-${f}`, TILE, TILE, (c) => art.chicken(c, k, f));
+    const home = new Set(this.progress.chickens ?? []);
+    for (const id of CHICKEN_IDS) {
+      if (home.has(id)) continue;
+      const at = CHICKEN_HOMES[id]!;
+      const img = this.add
+        .image(at.x * TILE, at.y * TILE, `chicken-${chickenKind(id)}-0`)
+        .setOrigin(0)
+        .setDepth(10 + at.y);
+      this.chickens.set(id, {
+        id,
+        x: at.x,
+        y: at.y,
+        img,
+        nextAt: Math.random() * 2000,
+        busy: false,
+      });
+    }
+  }
+
+  private chickenAt(x: number, y: number) {
+    for (const c of this.chickens.values()) if (c.x === x && c.y === y) return c;
+    return null;
+  }
+
+  private updateChickens(time: number, delta: number) {
+    if (!this.chickens.size) return;
+    const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+    if (this.chasing && visible && !this.hooks.controls.locked) this.chickenMs += delta;
+    const open = (x: number, y: number) =>
+      !isSolid(x, y, this.occupied) &&
+      !this.chickenAt(x, y) &&
+      !(x === this.pos.x && y === this.pos.y);
+    for (const c of this.chickens.values()) {
+      if (c.busy || time < c.nextAt) continue;
+      const move = decide(c.id, c, this.pos, open, COOP_GATE, Math.random);
+      const d = Math.abs(c.x - this.pos.x) + Math.abs(c.y - this.pos.y);
+      const scared = move.kind !== 'stay' && d <= 4;
+      if (scared) this.chasing = true;
+      c.nextAt = time + nextDecisionMs(c.id, scared && move.kind !== 'peck', Math.random);
+      if (move.kind === 'peck') {
+        this.peck(c);
+        c.nextAt = time + 900;
+      } else if (move.kind === 'move') this.stepChicken(c, move.to.x, move.to.y, move.home);
+    }
+  }
+
+  private stepChicken(c: LiveChicken, x: number, y: number, home: boolean) {
+    const kind = chickenKind(c.id);
+    if (x !== c.x) c.img.setFlipX(x < c.x);
+    c.x = x;
+    c.y = y;
+    c.busy = true;
+    c.img.setTexture(`chicken-${kind}-1`).setDepth(10 + y);
+    this.tweens.add({
+      targets: c.img,
+      x: x * TILE,
+      y: y * TILE,
+      duration: 150,
+      onComplete: () => {
+        c.img.setTexture(`chicken-${kind}-0`);
+        c.busy = false;
+        if (home) this.chickenHome(c);
+      },
+    });
+  }
+
+  private chickenHome(c: LiveChicken) {
+    this.chickens.delete(c.id);
+    c.busy = true;
+    chip.sfx('success');
+    this.tweens.add({
+      targets: c.img,
+      y: c.img.y - 6,
+      alpha: 0,
+      duration: 400,
+      onComplete: () => c.img.destroy(),
+    });
+    const ms = Math.round(this.chickenMs);
+    this.chickenMs = 0;
+    this.chasing = false;
+    this.progress = {
+      ...this.progress,
+      chickens: [...(this.progress.chickens ?? []), c.id],
+    };
+    this.hooks.onChicken?.({ type: 'home', id: c.id, ms });
+  }
+
+  /** The cornered rooster pecks: a hop back if there's room, and a squawk. */
+  private peck(c: LiveChicken) {
+    chip.sfx('hit');
+    this.tweens.add({ targets: c.img, y: c.img.y - 4, duration: 90, yoyo: true });
+    const bx = this.pos.x + Math.sign(this.pos.x - c.x);
+    const by = this.pos.y + Math.sign(this.pos.y - c.y);
+    if (!this.moving && !isSolid(bx, by, this.occupied) && !this.chickenAt(bx, by)) {
+      this.moving = true;
+      this.pos = { x: bx, y: by };
+      this.player.setDepth(10 + by);
+      this.tweens.add({
+        targets: this.player,
+        x: bx * TILE,
+        y: (by + 1) * TILE,
+        duration: 120,
+        onComplete: () => {
+          this.moving = false;
+          this.updateHint();
+        },
+      });
+    }
+    this.hooks.onChicken?.({ type: 'peck' });
+  }
+
+  // ------------------------------------------------------------------ ghosts
+
+  private createGhosts() {
+    const list = this.hooks.ghosts ?? [];
+    const W = WIDTH * TILE;
+    const H = HEIGHT * TILE;
+    list.slice(0, 2).forEach((g, i) => {
+      for (const dir of ['down', 'left', 'right'] as const)
+        for (let f = 0; f < 4; f++)
+          this.canvasTexture(`ghost-${i}-${dir}-${f}`, art.GHOST_W, art.GHOST_H, (c) =>
+            art.ghostCharacter(c, g.look, dir, f),
+          );
+      // Start somewhere pleasant: one by the pond, one by the bonfire.
+      const [sx, sy] = i === 0 ? [W * 0.72, H * 0.12] : [W * 0.15, H * 0.4];
+      const glow = this.add
+        .circle(sx, sy, 10, 0xffffff, 0.08)
+        .setDepth(149)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      const img = this.add
+        .image(sx, sy, `ghost-${i}-down-0`)
+        .setOrigin(0.5, 0.55)
+        .setDepth(150)
+        .setAlpha(0.8);
+      this.ghosts.push({
+        i,
+        name: g.name,
+        dir: 'down',
+        frame: 0,
+        img,
+        glow,
+        x: sx,
+        y: sy,
+        tx: sx,
+        ty: sy,
+      });
+    });
+    if (this.ghosts.length)
+      this.time.addEvent({
+        delay: 260,
+        loop: true,
+        callback: () => {
+          for (const g of this.ghosts) {
+            if (!this.reduced) g.frame = (g.frame + 1) % 4;
+            g.img.setTexture(`ghost-${g.i}-${g.dir}-${g.frame}`);
+          }
+        },
+      });
+  }
+
+  private updateGhosts(time: number, delta: number) {
+    if (!this.ghosts.length) return;
+    const W = WIDTH * TILE;
+    const H = HEIGHT * TILE;
+    const px = this.pos.x * TILE + TILE / 2;
+    const py = this.pos.y * TILE + TILE / 2;
+    for (const g of this.ghosts) {
+      const near = Math.hypot(g.x - px, g.y - py) < 48;
+      if (!near) {
+        const dx = g.tx - g.x;
+        const dy = g.ty - g.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 4) {
+          // Pick somewhere new, not too far: they meander rather than cross the map.
+          g.tx = Phaser.Math.Clamp(g.x + (Math.random() - 0.5) * 22 * TILE, TILE, W - TILE * 4);
+          g.ty = Phaser.Math.Clamp(g.y + (Math.random() - 0.5) * 16 * TILE, TILE * 2, H - TILE);
+        } else {
+          const step = (GHOST_SPEED * delta) / 1000;
+          g.x += (dx / d) * step;
+          g.y += (dy / d) * step;
+          g.dir = Math.abs(dx) > Math.abs(dy) * 0.6 ? (dx < 0 ? 'left' : 'right') : 'down';
+        }
+      } else g.dir = 'down'; // turn to face you
+      const bob = this.reduced ? 0 : Math.sin(time / 700 + g.i * 2) * 2;
+      g.img.setPosition(Math.round(g.x), Math.round(g.y + bob));
+      g.glow.setPosition(Math.round(g.x), Math.round(g.y + bob));
+    }
+  }
+
+  /** The ghost close enough to talk to, as a talker. */
+  private ghostNearby(): Talker | null {
+    const px = this.pos.x * TILE + TILE / 2;
+    const py = this.pos.y * TILE + TILE / 2;
+    const g = this.ghosts.find((h) => Math.hypot(h.x - px, h.y - py) < GHOST_TALK_PX);
+    if (!g) return null;
+    const id = `ghost-${g.i}`;
+    if (this.ghostTalker?.id !== id)
+      this.ghostTalker = {
+        id,
+        name: g.name,
+        x: Math.round((g.x - TILE / 2) / TILE),
+        y: Math.round((g.y - TILE / 2) / TILE),
+        topic: 'ghost',
+        kind: 'ghost',
+      };
+    return this.ghostTalker;
+  }
+
   /** Show only pickups that are still there for this player. */
   private refreshPickups() {
     for (const { p, img } of this.pickups.values()) {
@@ -493,6 +764,13 @@ export class WorldScene extends Phaser.Scene {
   setProgress(p: WorldProgress) {
     this.progress = p;
     this.refreshPickups();
+    // Herded on another device: send them home here too.
+    for (const id of p.chickens ?? []) {
+      const c = this.chickens.get(id);
+      if (!c) continue;
+      this.chickens.delete(id);
+      c.img.destroy();
+    }
   }
 
   private checkPickup() {
@@ -591,6 +869,7 @@ export class WorldScene extends Phaser.Scene {
   private nearby(): Talker | null {
     return (
       this.faced() ??
+      this.ghostNearby() ??
       this.talkers.find((n) => Math.abs(n.x - this.pos.x) + Math.abs(n.y - this.pos.y) === 1) ??
       null
     );
@@ -603,7 +882,9 @@ export class WorldScene extends Phaser.Scene {
       this.hooks.onHint(n);
     }
     this.hintIcon.setVisible(!!n);
-    if (n)
+    const ghost = n?.kind === 'ghost' ? this.ghosts.find((g) => `ghost-${g.i}` === n.id) : null;
+    if (ghost) this.hintIcon.setPosition(ghost.x, ghost.y - 25);
+    else if (n)
       this.hintIcon.setPosition(
         n.x * TILE + TILE / 2,
         n.y * TILE - (FLAT.has(n.kind) ? 1 : n.kind === 'booth' ? 13 : 9),
@@ -614,7 +895,8 @@ export class WorldScene extends Phaser.Scene {
     if (this.hooks.controls.locked || this.moving) return;
     const n = this.nearby();
     if (!n) return;
-    if (n.x < this.pos.x) this.facing = 'left';
+    if (n.kind === 'ghost' && n.x === this.pos.x && n.y === this.pos.y) this.facing = 'up';
+    else if (n.x < this.pos.x) this.facing = 'left';
     else if (n.x > this.pos.x) this.facing = 'right';
     else if (n.y < this.pos.y) this.facing = 'up';
     else this.facing = 'down';
@@ -622,8 +904,11 @@ export class WorldScene extends Phaser.Scene {
     this.hooks.onTalk(n);
   }
 
-  override update() {
+  override update(time: number, delta: number) {
     this.updateTrip();
+    this.updateChickens(time, delta);
+    this.updateGhosts(time, delta);
+    if (this.ghosts.length && !this.moving) this.updateHint();
     const ctl = this.hooks.controls;
     if (ctl.action) {
       ctl.action = false;
@@ -645,7 +930,7 @@ export class WorldScene extends Phaser.Scene {
     this.facing = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
     const nx = this.pos.x + dx;
     const ny = this.pos.y + dy;
-    if (isSolid(nx, ny, this.occupied)) {
+    if (isSolid(nx, ny, this.occupied) || this.chickenAt(nx, ny)) {
       this.player.setTexture(`hero-${this.facing}-0`);
       this.updateHint();
       return;

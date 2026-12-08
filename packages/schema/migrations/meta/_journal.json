@@ -85,6 +85,13 @@
       "when": 1796706745363,
       "tag": "0011_story",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796713647218,
+      "tag": "0012_chickens",
+      "breakpoints": true
     }
   ]
 }

@@ -66,6 +66,14 @@ export const LINES = {
       : 'Only your first try counts for the scoreboard.',
   triviaStart: 'Start quiz',
   djBridge: 'Now, about that guest list…',
+  coopTitle: 'Chicken roundup',
+  coopCount: (n: number, total: number) => `${n} of ${total} chickens are home.`,
+  coopHow: [
+    'They run from you, so come at them from the far side and drive them to the gate.',
+    'Pin them against fences and barns. Mind the rooster: corner him and he pecks.',
+  ],
+  coopDone: (time: string) =>
+    time ? `The whole flock is home! Your time: ${time}.` : 'The whole flock is home!',
   djRsvp: 'RSVP with the DJ',
 };
 
@@ -76,6 +84,9 @@ export const TOASTS = {
     `Got the ${QUESTS[q].item.toLowerCase()}! Take it to ${GIVER_NAME[q]}.`,
   unlocked: (id: UnlockId) => `🎁 Unlocked: ${UNLOCKS[id].name}! Wear it from “Change look”.`,
   scoreFailed: 'That score didn’t save.',
+  chicken: (n: number, total: number) => `🐔 Into the coop! (${n}/${total})`,
+  flockHome: '🐔 The whole flock is home!',
+  peck: '🐓 Bawk! The rooster pecks back.',
 };
 
 /** Fixed NPC lines (the rest comes from the site's content, see dialog.ts). */

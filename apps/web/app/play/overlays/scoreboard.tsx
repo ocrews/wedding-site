@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import {
+  formatScore,
   GAME_IDS,
   GAMES,
   type GameId,
@@ -61,9 +62,7 @@ export function Leaderboard({ onClose, start }: { onClose: () => void; start?: G
               {r.look && <Preview look={r.look} scale={1.4} dirs={['down']} />}
             </span>
             <span className="flex-1">{r.firstName}</span>
-            <span className="font-mono text-sm">
-              {r.best} {GAMES[tab].unit}
-            </span>
+            <span className="font-mono text-sm">{formatScore(tab, r.best)}</span>
           </li>
         ))}
       </ol>

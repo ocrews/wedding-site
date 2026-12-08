@@ -13,9 +13,11 @@ import type { MinigameData } from './minigames/base';
 import { MINIGAME_SCENES, sceneKey } from './minigames';
 import type { Minigame, MinigameButton } from './minigames/base';
 import {
+  type ChickenEvent,
   type ControlState,
   type CoupleCharacter,
   type Emote,
+  type GhostCharacter,
   type OtherGuest,
   type SceneHooks,
   type WorldProgress,
@@ -25,6 +27,8 @@ import type { MinigameId, Npc, Pickup, Topic } from './world';
 
 export type {
   AvatarLook,
+  ChickenEvent,
+  GhostCharacter,
   ControlState,
   CoupleCharacter,
   Emote,
@@ -55,6 +59,10 @@ export interface GameOptions {
   progress?: WorldProgress | undefined;
   /** Start in the tent instead of at the street (households that have RSVP'd). */
   startAt?: 'tent' | undefined;
+  /** The two ghosts drifting around the grounds. */
+  ghosts?: GhostCharacter[] | undefined;
+  /** Chicken roundup: one home (send it to the API), or the rooster pecked. */
+  onChicken?: ((e: ChickenEvent) => void) | undefined;
 }
 
 export interface GameHandle {

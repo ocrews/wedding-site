@@ -395,6 +395,11 @@ export const gameProgress = pgTable('game_progress', {
   quests: jsonb('quests')
     .notNull()
     .default(sql`'{}'::jsonb`),
+  /** Chicken roundup: ids in the coop, and play time spent herding them so far. */
+  chickens: jsonb('chickens')
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  chickenMs: integer('chicken_ms').notNull().default(0),
   updatedAt: updated(),
 });
 
