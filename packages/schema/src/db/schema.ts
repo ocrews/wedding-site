@@ -249,14 +249,23 @@ export const photos = pgTable(
 // ---------------------------------------------------------------- admin + cross-cutting
 
 /** Allowlist for admin sign-in (ADR-0003): keyed on the numeric GitHub user id. */
-export const adminUsers = pgTable('admin_users', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  githubUserId: bigint('github_user_id', { mode: 'number' }).notNull().unique(),
-  githubLogin: text('github_login'),
-  displayName: text('display_name'),
-  createdAt: created(),
-  lastLoginAt: ts('last_login_at'),
-});
+export const adminUsers = pgTable(
+  'admin_users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    githubUserId: bigint('github_user_id', { mode: 'number' }).unique(),
+    githubLogin: text('github_login'),
+    /** Google sign-in (ADR-0014): the account's stable id and its allowlisted email. */
+    googleSub: text('google_sub').unique(),
+    email: text('email'),
+    displayName: text('display_name'),
+    createdAt: created(),
+    lastLoginAt: ts('last_login_at'),
+  },
+  (t) => [
+    check('admin_users_one_identity', sql`(${t.githubUserId} is null) <> (${t.googleSub} is null)`),
+  ],
+);
 
 export const auditLog = pgTable(
   'audit_log',

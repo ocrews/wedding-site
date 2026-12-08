@@ -100,7 +100,7 @@ const audit = (
 ) =>
   tx.insert(auditLog).values({
     actorType: 'admin',
-    actorId: String(req.admin?.githubUserId ?? ''),
+    actorId: req.admin?.actor ?? '',
     entity: 'content',
     entityId,
     action,

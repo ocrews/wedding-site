@@ -103,7 +103,7 @@ async function audit(
 ) {
   await tx.insert(auditLog).values({
     actorType: 'admin',
-    actorId: String(req.admin?.githubUserId ?? ''),
+    actorId: req.admin?.actor ?? '',
     entity,
     entityId,
     action,

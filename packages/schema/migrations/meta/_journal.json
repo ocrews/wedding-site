@@ -71,6 +71,13 @@
       "when": 1796689547654,
       "tag": "0009_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796692011355,
+      "tag": "0010_admin_google",
+      "breakpoints": true
     }
   ]
 }

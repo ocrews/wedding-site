@@ -62,6 +62,27 @@ export const apiEnvSchema = baseEnvSchema
     PHOTOS_S3_ACCESS_KEY_ID: z.string().min(8).optional(),
     PHOTOS_S3_SECRET_ACCESS_KEY: z.string().min(16).optional(),
     PHOTOS_DIR: z.string().default('./data/photos'),
+    /**
+     * Optional "Sign in with Google" for admin (ADR-0014), alongside GitHub (ADMIN_AUTH=github).
+     * ADMIN_GOOGLE_EMAILS: comma-separated emails allowed in (verified Google accounts only).
+     */
+    ADMIN_GOOGLE_CLIENT_ID: z
+      .string()
+      .regex(/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/)
+      .optional(),
+    ADMIN_GOOGLE_CLIENT_SECRET: z.string().min(20).optional(),
+    ADMIN_GOOGLE_EMAILS: z
+      .string()
+      .optional()
+      .transform((v) =>
+        v
+          ? v
+              .split(',')
+              .map((e) => e.trim().toLowerCase())
+              .filter(Boolean)
+          : [],
+      )
+      .pipe(z.array(z.email())),
     /** Comma-separated numeric GitHub user ids allowed into /admin. */
     ADMIN_GITHUB_IDS: z
       .string()
@@ -82,6 +103,26 @@ export const apiEnvSchema = baseEnvSchema
         if (!env[key])
           ctx.addIssue({ code: 'custom', path: [key], message: `required on ${env.STACK}` });
       }
+    }
+    const google = [
+      env.ADMIN_GOOGLE_CLIENT_ID,
+      env.ADMIN_GOOGLE_CLIENT_SECRET,
+      env.ADMIN_GOOGLE_EMAILS.length ? 'x' : undefined,
+    ];
+    if (google.some(Boolean) && !google.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ADMIN_GOOGLE_CLIENT_ID'],
+        message:
+          'set ADMIN_GOOGLE_CLIENT_ID, ADMIN_GOOGLE_CLIENT_SECRET and ADMIN_GOOGLE_EMAILS together',
+      });
+    }
+    if (google.some(Boolean) && env.ADMIN_AUTH !== 'github') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ADMIN_GOOGLE_CLIENT_ID'],
+        message: 'Google sign-in needs ADMIN_AUTH=github',
+      });
     }
     const s3 = [
       'PHOTOS_S3_ENDPOINT',

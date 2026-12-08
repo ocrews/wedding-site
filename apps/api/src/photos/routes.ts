@@ -246,7 +246,7 @@ export function adminPhotoRoutes(app: FastifyInstance, db: Db, storage: PhotoSto
   const audit = (req: FastifyRequest, entityId: string, action: string) =>
     db.insert(auditLog).values({
       actorType: 'admin',
-      actorId: String(req.admin?.githubUserId ?? ''),
+      actorId: req.admin?.actor ?? '',
       entity: 'photo',
       entityId,
       action,

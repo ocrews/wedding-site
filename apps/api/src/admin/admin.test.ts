@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import type { GitHubOAuth, GitHubUser } from './github.js';
+import { checkIdToken, type GoogleOAuth, type GoogleUser } from './google.js';
 import { type AdminAuthConfig, OAUTH_COOKIE, SESSION_COOKIE, SIGNIN_LIMIT } from './routes.js';
 import { memoryStore } from './store.js';
 
@@ -23,12 +24,12 @@ function fakeGitHub(user: GitHubUser = OWEN) {
 
 function setup(auth: AdminAuthConfig) {
   const store = memoryStore();
-  const logins: number[] = [];
+  const logins: string[] = [];
   const app = buildApp(
     {
       version: 't',
       checks: {},
-      admin: { auth, store, recordLogin: async (s) => void logins.push(s.githubUserId) },
+      admin: { auth, store, recordLogin: async (s) => void logins.push(s.actor) },
     },
     { logger: false },
   );
@@ -96,7 +97,7 @@ describe('admin auth: github', () => {
       maxAge: 43200,
     });
     expect(calls[0]!.codeVerifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(logins).toEqual([OWEN.id]);
+    expect(logins).toEqual([String(OWEN.id)]);
 
     const me = await app.inject({
       method: 'GET',
@@ -234,5 +235,166 @@ describe('admin auth: off', () => {
     const { app } = setup({ mode: 'off' });
     expect((await app.inject({ method: 'GET', url: '/admin/auth/login' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/admin/me' })).statusCode).toBe(401);
+  });
+});
+
+const PARTNER: GoogleUser = {
+  sub: '1234567890',
+  email: 'partner@example.test',
+  emailVerified: true,
+  name: 'Partner (Fake)',
+};
+
+function fakeGoogle(user: GoogleUser = PARTNER) {
+  const calls: { code: string; codeVerifier: string; nonce: string; redirectUri: string }[] = [];
+  const oauth: GoogleOAuth = {
+    authorizeUrl: ({ state, codeChallenge, nonce, redirectUri }) =>
+      `https://google.test/auth?state=${state}&cc=${codeChallenge}&nonce=${nonce}&r=${encodeURIComponent(redirectUri)}`,
+    userFromCode: async (p) => {
+      calls.push(p);
+      return user;
+    },
+  };
+  return { oauth, calls };
+}
+
+describe('admin auth: google (alongside github)', () => {
+  const cfg = (oauth = fakeGoogle().oauth, emails = [PARTNER.email]): AdminAuthConfig => ({
+    mode: 'github',
+    github: fakeGitHub().gh,
+    allowedGithubIds: [OWEN.id],
+    publicOrigin: ORIGIN,
+    google: { oauth, allowedEmails: emails },
+  });
+
+  async function googleLogin(app: ReturnType<typeof setup>['app']) {
+    const start = await app.inject({ method: 'GET', url: '/admin/auth/google/login' });
+    const loc = new URL(start.headers.location as string);
+    const state = loc.searchParams.get('state')!;
+    const oauth = cookieFrom(start, OAUTH_COOKIE)!;
+    const cb = await app.inject({
+      method: 'GET',
+      url: `/admin/auth/google/callback?code=abc&state=${state}`,
+      cookies: { [OAUTH_COOKIE]: oauth },
+    });
+    return { loc, cb, session: cookieFrom(cb, SESSION_COOKIE) };
+  }
+
+  it('offers both providers when signed out', async () => {
+    const { app } = setup(cfg());
+    const me = await app.inject({ method: 'GET', url: '/admin/me' });
+    expect(me.json()).toMatchObject({ providers: ['github', 'google'] });
+  });
+
+  it('an allowlisted, verified Google account signs in (state, PKCE and nonce all carried)', async () => {
+    const { oauth, calls } = fakeGoogle();
+    const { app, logins } = setup(cfg(oauth));
+    const { loc, cb, session } = await googleLogin(app);
+    expect(loc.searchParams.get('r')).toBe(`${ORIGIN}/api/admin/auth/google/callback`);
+    expect(loc.searchParams.get('nonce')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(cb.statusCode).toBe(303);
+    expect(calls[0]!.nonce).toBe(loc.searchParams.get('nonce'));
+    expect(calls[0]!.codeVerifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(logins).toEqual([`google:${PARTNER.sub}`]);
+    const me = await app.inject({
+      method: 'GET',
+      url: '/admin/me',
+      cookies: { [SESSION_COOKIE]: session! },
+    });
+    expect(me.json()).toMatchObject({
+      provider: 'google',
+      login: PARTNER.email,
+      githubUserId: null,
+    });
+  });
+
+  it('denies other Google accounts and unverified emails', async () => {
+    for (const u of [
+      { ...PARTNER, email: 'stranger@example.test' },
+      { ...PARTNER, emailVerified: false },
+    ]) {
+      const { app, logins } = setup(cfg(fakeGoogle(u).oauth));
+      const { cb, session } = await googleLogin(app);
+      expect(cb.statusCode).toBe(403);
+      expect(session).toBeUndefined();
+      expect(logins).toEqual([]);
+    }
+  });
+
+  it('a Google state can’t be used on the GitHub callback (or twice)', async () => {
+    const { app } = setup(cfg());
+    const start = await app.inject({ method: 'GET', url: '/admin/auth/google/login' });
+    const state = new URL(start.headers.location as string).searchParams.get('state')!;
+    const cookies = { [OAUTH_COOKIE]: cookieFrom(start, OAUTH_COOKIE)! };
+    const gh = await app.inject({
+      method: 'GET',
+      url: `/admin/auth/callback?code=abc&state=${state}`,
+      cookies,
+    });
+    expect(gh.statusCode).toBe(400);
+    const url = `/admin/auth/google/callback?code=abc&state=${state}`;
+    expect((await app.inject({ method: 'GET', url, cookies })).statusCode).toBe(303);
+    expect((await app.inject({ method: 'GET', url, cookies })).statusCode).toBe(400);
+  });
+
+  it('removing the email (or Google sign-in) revokes the session', async () => {
+    const store = memoryStore();
+    const build = (auth: AdminAuthConfig) =>
+      buildApp({ version: 't', checks: {}, admin: { auth, store } }, { logger: false });
+    const { session } = await googleLogin(build(cfg()));
+    const me = (auth: AdminAuthConfig) =>
+      build(auth).inject({
+        method: 'GET',
+        url: '/admin/me',
+        cookies: { [SESSION_COOKIE]: session! },
+      });
+    expect((await me(cfg())).statusCode).toBe(200);
+    expect((await me(cfg(undefined, ['other@example.test']))).statusCode).toBe(401);
+    const githubOnly: AdminAuthConfig = {
+      mode: 'github',
+      github: fakeGitHub().gh,
+      allowedGithubIds: [OWEN.id],
+      publicOrigin: ORIGIN,
+    };
+    expect((await me(githubOnly)).statusCode).toBe(401);
+  });
+
+  it('has no Google routes unless configured', async () => {
+    const { app } = setup({
+      mode: 'github',
+      github: fakeGitHub().gh,
+      allowedGithubIds: [OWEN.id],
+      publicOrigin: ORIGIN,
+    });
+    expect((await app.inject({ method: 'GET', url: '/admin/auth/google/login' })).statusCode).toBe(
+      404,
+    );
+  });
+});
+
+describe('google id_token claims', () => {
+  const ok = {
+    iss: 'https://accounts.google.com',
+    aud: 'client-1',
+    exp: 2_000,
+    nonce: 'n',
+    sub: '42',
+    email: 'Partner@Example.test',
+    email_verified: true,
+    name: 'P',
+  };
+  it('accepts good claims (email lowercased) and rejects tampered ones', () => {
+    expect(checkIdToken(ok, 'client-1', 'n', 1_000)).toEqual({
+      sub: '42',
+      email: 'partner@example.test',
+      emailVerified: true,
+      name: 'P',
+    });
+    expect(() =>
+      checkIdToken({ ...ok, iss: 'https://evil.test' }, 'client-1', 'n', 1_000),
+    ).toThrow();
+    expect(() => checkIdToken({ ...ok, aud: 'other' }, 'client-1', 'n', 1_000)).toThrow();
+    expect(() => checkIdToken(ok, 'client-1', 'n', 5_000)).toThrow(/expired/);
+    expect(() => checkIdToken(ok, 'client-1', 'other', 1_000)).toThrow(/nonce/);
   });
 });

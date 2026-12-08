@@ -3,11 +3,13 @@ import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { GitHubOAuth, GitHubUser } from './github.js';
+import type { GoogleOAuth, GoogleUser } from './google.js';
 import type { KvStore } from './store.js';
 
 /**
- * Admin sign-in (ADR-0003): GitHub OAuth (state + PKCE) → numeric user id must be on the
- * allowlist → opaque session in Redis, `__Host-admin` cookie, 12h absolute lifetime.
+ * Admin sign-in (ADR-0003, ADR-0014): GitHub OAuth (state + PKCE) → numeric user id must be on
+ * the allowlist; or, when configured, Google (OIDC: state + PKCE + nonce) → verified email must be
+ * on the allowlist. Either way: opaque session in Redis, `__Host-admin` cookie, 12h lifetime.
  * Routes are mounted under /admin; Caddy serves them publicly at /api/admin/*.
  */
 export type AdminAuthConfig =
@@ -17,6 +19,8 @@ export type AdminAuthConfig =
       github: GitHubOAuth;
       allowedGithubIds: readonly number[];
       publicOrigin: string;
+      /** Optional second way in: Google accounts whose verified email is listed. */
+      google?: { oauth: GoogleOAuth; allowedEmails: readonly string[] };
     }
   | { mode: 'fake'; publicOrigin: string };
 
@@ -30,7 +34,12 @@ export interface AdminDeps {
 }
 
 export interface AdminSession {
-  githubUserId: number;
+  provider: 'github' | 'google' | 'fake';
+  /** Who did it, for the audit log: the GitHub id (as before) or `google:<sub>`. */
+  actor: string;
+  githubUserId: number | null;
+  /** Google sign-ins: the (lowercased, verified) email that's on the allowlist. */
+  email?: string;
   login: string;
   name: string | null;
   fake: boolean;
@@ -80,31 +89,48 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
     if (!t || !TOKEN_RE.test(t)) return null;
     const raw = await store.get(sessionKey(t));
     if (!raw) return null;
-    const s = JSON.parse(raw) as AdminSession;
-    // Re-check the allowlist on every request: removing an id + redeploying revokes access.
-    if (auth.mode === 'github' && !auth.allowedGithubIds.includes(s.githubUserId)) return null;
-    if (auth.mode === 'fake' && !s.fake) return null;
+    const s = JSON.parse(raw) as Partial<AdminSession> & { githubUserId: number | null };
+    // Sessions from before Google sign-in were all GitHub ones.
+    const provider = s.provider ?? (s.fake ? 'fake' : 'github');
+    const session: AdminSession = {
+      ...(s as AdminSession),
+      provider,
+      actor: s.actor ?? String(s.githubUserId ?? ''),
+    };
+    // Re-check the allowlist on every request: removing an id/email + redeploying revokes access.
     if (auth.mode === 'off') return null;
-    return s;
+    if (auth.mode === 'fake') return s.fake ? session : null;
+    if (provider === 'google')
+      return auth.google && s.email && auth.google.allowedEmails.includes(s.email) ? session : null;
+    if (provider !== 'github' || s.githubUserId == null) return null;
+    return auth.allowedGithubIds.includes(s.githubUserId) ? session : null;
   }
 
-  async function startSession(
-    req: FastifyRequest,
-    reply: FastifyReply,
-    u: GitHubUser,
-    fake: boolean,
-  ) {
+  const githubSession = (u: GitHubUser, fake: boolean): AdminSession => ({
+    provider: fake ? 'fake' : 'github',
+    actor: String(u.id),
+    githubUserId: u.id,
+    login: u.login,
+    name: u.name,
+    fake,
+    createdAt: Date.now(),
+  });
+  const googleSession = (u: GoogleUser): AdminSession => ({
+    provider: 'google',
+    actor: `google:${u.sub}`,
+    githubUserId: null,
+    email: u.email,
+    login: u.email,
+    name: u.name,
+    fake: false,
+    createdAt: Date.now(),
+  });
+
+  async function startSession(req: FastifyRequest, reply: FastifyReply, s: AdminSession) {
     const t = token();
-    const s: AdminSession = {
-      githubUserId: u.id,
-      login: u.login,
-      name: u.name,
-      fake,
-      createdAt: Date.now(),
-    };
     await store.set(sessionKey(t), JSON.stringify(s), SESSION_TTL_S);
     reply.setCookie(SESSION_COOKIE, t, cookieOpts(SESSION_TTL_S));
-    req.log.info({ githubUserId: u.id, fake }, 'admin signed in');
+    req.log.info({ provider: s.provider, actor: s.actor }, 'admin signed in');
     await deps
       .recordLogin?.(s, req.id)
       .catch((err: unknown) => req.log.error({ err }, 'recordLogin failed'));
@@ -138,11 +164,17 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
   app.get('/admin/me', async (req, reply) => {
     noStore(reply);
     const s = await loadSession(req);
-    if (!s) return reply.code(401).send({ error: 'unauthorized', mode: auth.mode });
+    if (!s)
+      return reply.code(401).send({
+        error: 'unauthorized',
+        mode: auth.mode,
+        providers: auth.mode === 'github' ? ['github', ...(auth.google ? ['google'] : [])] : [],
+      });
     return {
       login: s.login,
       name: s.name,
       githubUserId: s.githubUserId,
+      provider: s.provider,
       fake: s.fake,
       mode: auth.mode,
     };
@@ -185,7 +217,7 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
       app.post('/admin/auth/fake-login', async (req, reply) => {
         noStore(reply);
         if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
-        await startSession(req, reply, FAKE_ADMIN, true);
+        await startSession(req, reply, githubSession(FAKE_ADMIN, true));
         return reply.redirect('/admin', 303);
       });
     }
@@ -238,7 +270,69 @@ export function adminRoutes(app: FastifyInstance, deps: AdminDeps): void {
             req.log.warn({ githubUserId: user.id }, 'admin sign-in denied: not on allowlist');
             return reply.code(403).send({ error: 'not_an_admin' });
           }
-          await startSession(req, reply, user, false);
+          await startSession(req, reply, githubSession(user, false));
+          return reply.redirect('/admin', 303);
+        },
+      );
+    }
+
+    const google = auth.mode === 'github' ? auth.google : undefined;
+    if (auth.mode === 'github' && google) {
+      const redirectUri = `${auth.publicOrigin}/api/admin/auth/google/callback`;
+      const key = (state: string) => `admin:oauth:google:${state}`;
+
+      app.get('/admin/auth/google/login', async (req, reply) => {
+        noStore(reply);
+        const state = token();
+        const verifier = token();
+        const nonce = token();
+        const challenge = b64url(createHash('sha256').update(verifier).digest());
+        await store.set(key(state), JSON.stringify({ verifier, nonce }), OAUTH_TTL_S);
+        reply.setCookie(OAUTH_COOKIE, state, cookieOpts(OAUTH_TTL_S));
+        return reply.redirect(
+          google.oauth.authorizeUrl({ state, codeChallenge: challenge, nonce, redirectUri }),
+          302,
+        );
+      });
+
+      app.get<{ Querystring: { code?: string; state?: string; error?: string } }>(
+        '/admin/auth/google/callback',
+        async (req, reply) => {
+          noStore(reply);
+          reply.clearCookie(OAUTH_COOKIE, { path: '/' });
+          const { code, state } = req.query;
+          const cookieState = req.cookies[OAUTH_COOKIE];
+          if (
+            !code ||
+            !state ||
+            !cookieState ||
+            !TOKEN_RE.test(state) ||
+            !safeEqual(state, cookieState) ||
+            code.length > 512
+          ) {
+            return reply.code(400).send({ error: 'invalid_request' });
+          }
+          const raw = await store.take(key(state));
+          if (!raw) return reply.code(400).send({ error: 'expired' });
+          const { verifier, nonce } = JSON.parse(raw) as { verifier: string; nonce: string };
+
+          let user: GoogleUser;
+          try {
+            user = await google.oauth.userFromCode({
+              code,
+              codeVerifier: verifier,
+              nonce,
+              redirectUri,
+            });
+          } catch (err) {
+            req.log.warn({ err }, 'google sign-in failed');
+            return reply.code(502).send({ error: 'google_unavailable' });
+          }
+          if (!user.emailVerified || !google.allowedEmails.includes(user.email)) {
+            req.log.warn({ googleSub: user.sub }, 'admin sign-in denied: not on allowlist');
+            return reply.code(403).send({ error: 'not_an_admin' });
+          }
+          await startSession(req, reply, googleSession(user));
           return reply.redirect('/admin', 303);
         },
       );
