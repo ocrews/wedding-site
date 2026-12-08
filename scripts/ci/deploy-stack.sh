@@ -5,7 +5,7 @@
 #   deploy-stack.sh <stack> <hostname> <image-tag>
 # Env: GHCR_USER, GHCR_TOKEN (short-lived workflow token, used only to pull images).
 #      ADMIN_AUTH (github|fake|off), ADMIN_GITHUB_CLIENT_ID, ADMIN_GITHUB_CLIENT_SECRET, ADMIN_GITHUB_IDS,
-#      CODE_PEPPER, CODE_ENC_KEY, SLIP_BASE_URL, GUEST_SESSION_UNTIL → app.env (api)
+#      CODE_PEPPER, CODE_ENC_KEY, SLIP_BASE_URL, GUEST_SESSION_UNTIL, PHOTOS_S3_* → app.env (api)
 #      SITE_TITLE → web.env (web)
 #      BACKUP_* → backup.env (backup; production only)
 #      → written to the stack's app.env on the host (mode 600) over SSH stdin, never as arguments.
@@ -35,13 +35,15 @@ env_lines() {
 put() { ssh host "umask 077 && mkdir -p '/opt/wedding/stacks/$stack' && cat > '/opt/wedding/stacks/$stack/$1'"; }
 # api: secrets + settings. web: display settings only (it never sees secrets).
 env_lines ADMIN_AUTH ADMIN_GITHUB_CLIENT_ID ADMIN_GITHUB_CLIENT_SECRET ADMIN_GITHUB_IDS \
-  CODE_PEPPER CODE_ENC_KEY SLIP_BASE_URL GUEST_SESSION_UNTIL | put app.env
+  CODE_PEPPER CODE_ENC_KEY SLIP_BASE_URL GUEST_SESSION_UNTIL \
+  PHOTOS_S3_ENDPOINT PHOTOS_S3_BUCKET PHOTOS_S3_ACCESS_KEY_ID PHOTOS_S3_SECRET_ACCESS_KEY | put app.env
 env_lines SITE_TITLE | put web.env
 # backup: only production sets these; elsewhere the file is empty and the backup service idles.
 env_lines BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY \
   BACKUP_AGE_RECIPIENT BACKUP_PREFIX | put backup.env
 echo "admin auth: ${ADMIN_AUTH:-off}"
 echo "backups: $([[ -n ${BACKUP_S3_BUCKET:-} ]] && echo on || echo off)"
+echo "photos: $([[ -n ${PHOTOS_S3_BUCKET:-} ]] && echo r2 || echo disk)"
 echo "::endgroup::"
 
 echo "::group::deploy $stack ($tag) → $hostname"

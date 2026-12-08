@@ -11,6 +11,7 @@ import '@fontsource-variable/karla/wght.css';
 import '@fontsource-variable/unbounded/wght.css';
 import '@fontsource-variable/space-grotesk/wght.css';
 import '@fontsource/press-start-2p/latin-400.css';
+import '@fontsource-variable/caveat/wght.css';
 import './globals.css';
 
 export const metadata: Metadata = {

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { MapModule } from './map-module';
 import { Nearby } from './nearby';
+import { PhotoWall } from './photos/photo-wall';
 import { RsvpForm } from './rsvp-form';
 import { SectionBody } from './sections';
 import { Songs } from './songs';
@@ -30,6 +31,9 @@ export function PageModule({
       break;
     case 'songs':
       body = <Songs />;
+      break;
+    case 'photos':
+      body = <PhotoWall />;
       break;
     case 'wall':
       body = <Wall />;

@@ -22,6 +22,8 @@ import { readCouple, readWeddingMode } from '../game/data.js';
 import { mayWear, playRoutes, readProgress, storedLook } from '../game/play.js';
 import type { KvStore } from '../admin/store.js';
 import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
+import { photoGuestRoutes } from '../photos/routes.js';
+import type { PhotoStorage } from '../photos/storage.js';
 
 /**
  * Guest side (ADR-0007): a household code → an opaque session in `__Host-hh`, then the RSVP.
@@ -37,6 +39,8 @@ export interface GuestDeps {
   sessionUntil: Date;
   rateLimitRedis?: Redis;
   now?: () => Date;
+  /** Photo storage (ADR-0013); the photo wall is off without it. */
+  photos?: PhotoStorage;
 }
 
 export const GUEST_COOKIE = '__Host-hh';
@@ -464,6 +468,7 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
     );
 
     playRoutes(scope, db, authed);
+    if (deps.photos) photoGuestRoutes(scope, db, deps.photos, authed);
 
     // "Report a problem". Device info is trimmed to a few known fields; 10 per household per day.
     scope.post(

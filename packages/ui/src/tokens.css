@@ -21,6 +21,8 @@
   --wd-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --wd-font-body: 'Nunito Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --wd-font-accent: var(--wd-font-body);
+  /* Handwritten captions on polaroids. */
+  --wd-font-hand: 'Caveat Variable', 'Segoe Print', cursive;
   --wd-display-weight: 600;
 
   --wd-space-1: 0.25rem;

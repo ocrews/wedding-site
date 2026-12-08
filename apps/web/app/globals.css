@@ -17,6 +17,7 @@
   --font-display: var(--wd-font-display);
   --font-body: var(--wd-font-body);
   --font-accent: var(--wd-font-accent);
+  --font-hand: var(--wd-font-hand);
   --radius-card: var(--wd-radius-card);
 }
 

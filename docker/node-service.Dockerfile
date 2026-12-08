@@ -31,5 +31,7 @@ COPY --from=build --chown=node:node /out ./
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
       /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# Writable spot for the api's on-disk photo store (a named volume copies this ownership).
+RUN mkdir -p /data/photos && chown node:node /data/photos
 USER node
 CMD ["node", "--enable-source-maps", "dist/index.js"]

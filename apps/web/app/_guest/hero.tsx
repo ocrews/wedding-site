@@ -1,4 +1,5 @@
 import { Countdown } from './countdown';
+import { Clothesline } from './photos/clothesline';
 import { TentScene } from './tent-scene';
 import type { Household, SiteSettings } from './types';
 
@@ -28,10 +29,13 @@ export function Hero({
   title,
   site,
   household,
+  photos = false,
 }: {
   title: string;
   site: SiteSettings;
   household: Household;
+  /** The photo wall is shown: hang a few of its photos under the tent. */
+  photos?: boolean;
 }) {
   const s = status(household);
   const subline = site.subline ?? weddingDay(site.weddingAt);
@@ -44,6 +48,7 @@ export function Hero({
       }}
     >
       <TentScene className="w-full max-w-md" />
+      {photos && <Clothesline />}
       <p className="font-accent text-xs font-bold uppercase tracking-[0.3em] text-moss">
         {site.tagline ?? 'You’re invited to a party under the tent'}
       </p>

@@ -1261,6 +1261,25 @@ export function bonfire(c: Ctx) {
   outline(c);
 }
 
+/** The photo corkboard in the tent: a framed board with little polaroids pinned on. */
+export function corkboard(c: Ctx) {
+  px(c, 1, 2, PAL.barkDark, 14, 11);
+  px(c, 2, 3, PAL.khaki, 12, 9);
+  for (const [x, y, col] of [
+    [3, 4, PAL.teal],
+    [8, 3, PAL.pink],
+    [4, 8, PAL.gold],
+    [9, 7, PAL.leafLight],
+  ] as const) {
+    px(c, x, y, PAL.cream, 4, 4);
+    px(c, x + 1, y + 1, col, 2, 2);
+    px(c, x + 1, y, PAL.red, 1, 1);
+  }
+  px(c, 3, 13, PAL.barkDark, 1, 3);
+  px(c, 12, 13, PAL.barkDark, 1, 3);
+  outline(c);
+}
+
 export function logBench(c: Ctx) {
   px(c, 1, 8, PAL.bark, 14, 5);
   px(c, 1, 8, PAL.khakiBand, 14, 1);

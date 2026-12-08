@@ -49,6 +49,19 @@ export const apiEnvSchema = baseEnvSchema
     GUEST_SESSION_UNTIL: z.iso.date().optional(),
     /** Origin printed on slips and in their QR codes (production: the launch domain). */
     SLIP_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /**
+     * Photo storage (ADR-0013). With all four PHOTOS_S3_* set, photos go to that private
+     * S3-compatible bucket (R2 on staging/production). Otherwise they're kept on disk in
+     * PHOTOS_DIR (local, tests, previews).
+     */
+    PHOTOS_S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+    PHOTOS_S3_BUCKET: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/)
+      .optional(),
+    PHOTOS_S3_ACCESS_KEY_ID: z.string().min(8).optional(),
+    PHOTOS_S3_SECRET_ACCESS_KEY: z.string().min(16).optional(),
+    PHOTOS_DIR: z.string().default('./data/photos'),
     /** Comma-separated numeric GitHub user ids allowed into /admin. */
     ADMIN_GITHUB_IDS: z
       .string()
@@ -69,6 +82,17 @@ export const apiEnvSchema = baseEnvSchema
         if (!env[key])
           ctx.addIssue({ code: 'custom', path: [key], message: `required on ${env.STACK}` });
       }
+    }
+    const s3 = [
+      'PHOTOS_S3_ENDPOINT',
+      'PHOTOS_S3_BUCKET',
+      'PHOTOS_S3_ACCESS_KEY_ID',
+      'PHOTOS_S3_SECRET_ACCESS_KEY',
+    ] as const;
+    if (s3.some((k) => env[k]) && !s3.every((k) => env[k])) {
+      for (const k of s3)
+        if (!env[k])
+          ctx.addIssue({ code: 'custom', path: [k], message: 'set all four PHOTOS_S3_* or none' });
     }
     if (env.CODE_PEPPER && env.CODE_PEPPER === env.CODE_ENC_KEY) {
       ctx.addIssue({
