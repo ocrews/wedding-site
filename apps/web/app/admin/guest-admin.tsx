@@ -15,6 +15,9 @@ interface Guest {
 }
 interface Household {
   isTest?: boolean;
+  /** Skips "Our story" and opens at the plain RSVP form (ADR-0015). */
+  simpleMode?: boolean;
+  storyWatchedAt?: string | null;
   id: string;
   number: number;
   label: string;
@@ -345,6 +348,10 @@ function HouseholdCard({
           {h.isTest && (
             <span className="rounded bg-rave/20 px-1 font-semibold text-rave">TEST</span>
           )}
+          {h.simpleMode && (
+            <span className="rounded bg-moss/20 px-1 font-semibold text-moss">SIMPLE</span>
+          )}
+          {h.storyWatchedAt && <span className="text-muted">watched story</span>}
           {!h.hasCode && <span className="text-rave">no code</span>}
           {h.codeStatus === 'revoked' && <span className="text-rave">revoked</span>}
           {h.slipPrintedAt && <span className="text-muted">printed</span>}
@@ -412,6 +419,17 @@ function HouseholdCard({
           <button className={quiet} onClick={() => patch({ mailed: !h.mailedAt })}>
             {h.mailedAt ? 'Unmark mailed' : 'Mark mailed'}
           </button>
+          <label
+            className="flex items-center gap-1 text-xs text-muted"
+            title="No story video; the site opens at the plain RSVP form"
+          >
+            <input
+              type="checkbox"
+              checked={!!h.simpleMode}
+              onChange={(e) => patch({ simpleMode: e.target.checked })}
+            />
+            Simple mode
+          </label>
           <label className="flex items-center gap-1 text-xs text-muted">
             Extra spots
             <select

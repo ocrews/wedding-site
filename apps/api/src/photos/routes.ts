@@ -104,12 +104,15 @@ export function photoGuestRoutes(
   authed: Authed,
 ): void {
   imageBodies(scope);
+  /** `wallOnly`: off while the Photo wall module is hidden (the clothesline and images aren't). */
   const guard = (
     fn: (s: { householdId: string }, req: FastifyRequest, reply: FastifyReply) => Promise<unknown>,
+    wallOnly = true,
   ) =>
     authed(async (s, req, reply) => {
       try {
-        if (!(await moduleOn(db, 'photos'))) throw new PhotoError(404, { error: 'not_found' });
+        if (wallOnly && !(await moduleOn(db, 'photos')))
+          throw new PhotoError(404, { error: 'not_found' });
         return await fn(s, req, reply);
       } catch (e) {
         if (e instanceof PhotoError) return reply.code(e.status).send(e.body);
@@ -160,7 +163,7 @@ export function photoGuestRoutes(
         .orderBy(sql`random()`)
         .limit(LINE_SIZE);
       return { photos: rows.map((p) => view(p, s.householdId)) };
-    }),
+    }, false),
   );
 
   scope.get(
@@ -174,7 +177,7 @@ export function photoGuestRoutes(
         .where(and(eq(photos.id, p.data.id), visible(s.householdId)));
       if (!row) throw new PhotoError(404, { error: 'not_found' });
       return sendImage(storage, reply, row.id, p.data.size ?? 'thumb');
-    }),
+    }, false),
   );
 
   scope.post(

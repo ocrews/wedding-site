@@ -6,6 +6,8 @@ import { TentScene } from './_guest/tent-scene';
 import { PageModule } from './_guest/modules';
 import { ReportProblem } from './_guest/report-problem';
 import { SiteNav } from './_guest/site-nav';
+import { StoryGate } from './_guest/story/gate';
+import type { Story } from '@wedding/schema/story';
 import type { ContentSection, Household, SiteSettings } from './_guest/types';
 
 // Guest home. Without a household session: only the site title and a code box (nothing else is
@@ -36,12 +38,13 @@ function monogram(title: string) {
 
 export default async function Home() {
   const session = (await cookies()).get('__Host-hh')?.value;
-  const [h, content] = session
+  const [h, content, story] = session
     ? await Promise.all([
         guestApi<Household>('/guest/me', session),
         guestApi<{ site: SiteSettings; sections: ContentSection[] }>('/guest/content', session),
+        guestApi<Story>('/guest/story', session),
       ])
-    : [null, null];
+    : [null, null, null];
   // Set per environment (e.g. the couple's first names); nothing real lives in the repo.
   const title = process.env.SITE_TITLE ?? 'Under the tent';
 
@@ -66,14 +69,15 @@ export default async function Home() {
 
   return (
     <div id="top" data-theme={site.theme} className="min-h-dvh bg-bg font-body text-text">
-      <SiteNav brand={monogram(title)} tabs={sections.map(({ key, label }) => ({ key, label }))} />
+      {/* If the story fails to load, there's no gate: the page is never a dead end. */}
+      {story && <StoryGate story={story} responded={h.responded} />}
+      <SiteNav
+        brand={monogram(title)}
+        tabs={sections.map(({ key, label }) => ({ key, label }))}
+        story={!!story}
+      />
       <main className="mx-auto flex max-w-6xl flex-col gap-24 px-4 pb-24">
-        <Hero
-          title={title}
-          site={site}
-          household={h}
-          photos={sections.some((sec) => sec.key === 'photos')}
-        />
+        <Hero title={title} site={site} household={h} />
         {sections.map((sec) => (
           <PageModule key={sec.key} section={sec} household={h} today={today} />
         ))}

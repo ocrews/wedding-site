@@ -260,6 +260,14 @@ export function GameView({
 
   useEffect(() => {
     let cancelled = false;
+    // "RSVP (the fun way)" from the home page lands here with ?rsvp=1: start beside the DJ,
+    // who opens the RSVP at once.
+    const url = new URL(window.location.href);
+    const fun = url.searchParams.get('rsvp') === '1' && !!hhRef.current;
+    if (url.searchParams.has('rsvp')) {
+      url.searchParams.delete('rsvp');
+      window.history.replaceState(null, '', url);
+    }
     import('@wedding/game')
       .then((m) => {
         if (cancelled || !host.current) return;
@@ -271,8 +279,10 @@ export function GameView({
           onMove: (p) => (pos.current = p),
           onPickup: (pk) => onPickupRef.current(pk),
           ...world.current,
+          startBeside: fun ? 'dj' : undefined,
         });
         setLoading(false);
+        if (fun) setRsvpOpen(true);
       })
       .catch(() => setFailed(true));
     return () => {

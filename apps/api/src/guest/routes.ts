@@ -23,6 +23,7 @@ import { mayWear, playRoutes, readProgress, storedLook } from '../game/play.js';
 import type { KvStore } from '../admin/store.js';
 import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
 import { photoGuestRoutes } from '../photos/routes.js';
+import { storyGuestRoutes } from '../story/routes.js';
 import type { PhotoStorage } from '../photos/storage.js';
 
 /**
@@ -469,6 +470,7 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
 
     playRoutes(scope, db, authed);
     if (deps.photos) photoGuestRoutes(scope, db, deps.photos, authed);
+    storyGuestRoutes(scope, db, deps.photos, authed);
 
     // "Report a problem". Device info is trimmed to a few known fields; 10 per household per day.
     scope.post(

@@ -242,6 +242,27 @@ export function isSolid(x: number, y: number, occupied?: ReadonlySet<string>): b
   return TILES[c]?.solid ?? true;
 }
 
+/**
+ * Where to stand to talk to an NPC: the first open tile beside them that can be reached from
+ * the spawn, facing them (used by "RSVP (the fun way)", which starts next to the DJ).
+ */
+export function besideNpc(
+  id: string,
+): { x: number; y: number; facing: 'up' | 'down' | 'left' | 'right' } | null {
+  const n = NPCS.find((m) => m.id === id);
+  if (!n) return null;
+  const r = reachableFromSpawn();
+  const sides = [
+    [0, 1, 'up'],
+    [-1, 0, 'right'],
+    [1, 0, 'left'],
+    [0, -1, 'down'],
+  ] as const;
+  for (const [dx, dy, facing] of sides)
+    if (r.has(`${n.x + dx},${n.y + dy}`)) return { x: n.x + dx, y: n.y + dy, facing };
+  return null;
+}
+
 /** Small string hash (FNV-1a) for stable, per-character placement. */
 function hash(s: string): number {
   let h = 0x811c9dc5;

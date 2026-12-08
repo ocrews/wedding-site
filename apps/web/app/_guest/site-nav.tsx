@@ -1,17 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { openStory } from './story/gate';
 
 /**
  * Sticky top bar: monogram, one link per visible module (scroll-spy highlights the one in view)
- * and an RSVP button. On phones the links scroll sideways.
+ * "▶ Our story" (watch it again) and an RSVP button. On phones the links scroll sideways.
  */
 export function SiteNav({
   brand,
   tabs,
+  story = false,
 }: {
   brand: string;
   tabs: { key: string; label: string }[];
+  story?: boolean;
 }) {
   const [active, setActive] = useState<string | undefined>(undefined);
 
@@ -60,6 +63,16 @@ export function SiteNav({
             </li>
           ))}
         </ul>
+        {story && (
+          <button
+            type="button"
+            onClick={openStory}
+            aria-label="Watch our story"
+            className="shrink-0 rounded-full border border-accent px-3 py-2 text-sm font-bold text-accent transition hover:bg-accent/10"
+          >
+            ▶<span className="hidden sm:inline"> Our story</span>
+          </button>
+        )}
         <a
           href="#rsvp"
           aria-current={active === 'rsvp' ? 'true' : undefined}

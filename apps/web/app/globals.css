@@ -84,7 +84,16 @@ body {
   stroke: var(--wd-color-accent-3);
   animation: wd-beam-color 9s linear infinite;
 }
+/* Hero string-light bulbs (photos/clothesline.tsx): warm glow, a slow breathe. */
+.wd-bulb {
+  background: var(--wd-color-light);
+  box-shadow:
+    0 0 6px 2px color-mix(in srgb, var(--wd-color-light) 70%, transparent),
+    0 0 16px 6px color-mix(in srgb, var(--wd-color-light) 25%, transparent);
+  animation: wd-twinkle 4s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
+  .wd-bulb,
   .wd-laser,
   .wd-beam {
     animation: none;

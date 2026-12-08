@@ -6,12 +6,14 @@ import { GameAdmin } from './game-admin';
 import { GuestAdmin } from './guest-admin';
 import { PhotosAdmin } from './photos-admin';
 import { SiteAdmin } from './site-admin';
+import { StoryAdmin } from './story-admin';
 import { TicketsAdmin } from './tickets-admin';
 
 const TABS = [
   { key: 'guests', label: 'Guests' },
   { key: 'content', label: 'Page' },
   { key: 'site', label: 'Site & songs' },
+  { key: 'story', label: 'Story' },
   { key: 'photos', label: 'Photos' },
   { key: 'game', label: 'Game' },
   { key: 'tickets', label: 'Tickets' },
@@ -86,6 +88,8 @@ export function AdminTabs() {
         <PhotosAdmin />
       ) : tab === 'site' ? (
         <SiteAdmin />
+      ) : tab === 'story' ? (
+        <StoryAdmin />
       ) : tab === 'game' ? (
         <GameAdmin />
       ) : (

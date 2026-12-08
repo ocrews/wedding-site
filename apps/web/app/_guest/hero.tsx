@@ -17,25 +17,25 @@ export function weddingDay(at?: string) {
 }
 
 function status(h: Household) {
-  if (!h.responded) return { text: 'We haven’t heard from you yet', cta: 'RSVP now', yes: false };
+  if (!h.responded) return { text: 'We haven’t heard from you yet', cta: 'RSVP', yes: false };
   const coming = h.invited.filter((g) => g.attending).length + h.extras.length;
   return coming > 0
     ? { text: `${coming} coming from your household`, cta: 'Edit RSVP', yes: true }
     : { text: 'Sorry you can’t make it', cta: 'Change RSVP', yes: false };
 }
 
-/** Top of the page: the tent scene, names, date, countdown and the household's RSVP status. */
+/**
+ * Top of the page: the tent scene, string lights with polaroids, names, date, countdown, the
+ * household's RSVP status and the two ways to RSVP (the form, or the DJ in the game).
+ */
 export function Hero({
   title,
   site,
   household,
-  photos = false,
 }: {
   title: string;
   site: SiteSettings;
   household: Household;
-  /** The photo wall is shown: hang a few of its photos under the tent. */
-  photos?: boolean;
 }) {
   const s = status(household);
   const subline = site.subline ?? weddingDay(site.weddingAt);
@@ -48,7 +48,7 @@ export function Hero({
       }}
     >
       <TentScene className="w-full max-w-md" />
-      {photos && <Clothesline />}
+      <Clothesline />
       <p className="font-accent text-xs font-bold uppercase tracking-[0.3em] text-moss">
         {site.tagline ?? 'You’re invited to a party under the tent'}
       </p>
@@ -60,22 +60,22 @@ export function Hero({
       </h1>
       {subline && <p className="text-lg text-muted">{subline}</p>}
       {site.weddingAt && <Countdown at={site.weddingAt} />}
-      <div
-        className={`mt-2 inline-flex flex-wrap items-center justify-center gap-3 rounded-card border bg-surface px-5 py-3 sm:rounded-full sm:py-2 sm:pr-2 ${
-          s.yes ? 'border-moss' : 'border-accent'
-        }`}
-      >
-        <span>
-          Welcome, <span className="font-bold">{household.greeting}</span> ·{' '}
-          <span className={s.yes ? 'text-moss' : 'text-accent'}>{s.text}</span>
-        </span>
+      <p>
+        Welcome, <span className="font-bold">{household.greeting}</span> ·{' '}
+        <span className={s.yes ? 'text-moss' : 'text-accent'}>{s.text}</span>
+      </p>
+      <div className="flex w-full max-w-xl flex-col gap-3 sm:flex-row">
         <a
           href="#rsvp"
-          className={`rounded-full px-4 py-2 text-sm font-bold text-on-accent ${
-            s.yes ? 'bg-moss' : 'bg-accent'
-          }`}
+          className="flex flex-1 items-center justify-center whitespace-nowrap rounded-full bg-accent px-6 py-4 text-lg font-bold text-on-accent transition hover:brightness-110"
         >
           {s.cta}
+        </a>
+        <a
+          href={household.responded ? '/play' : '/play?rsvp=1'}
+          className="flex flex-1 items-center justify-center whitespace-nowrap rounded-full border-2 border-accent px-6 py-4 text-lg font-bold text-accent transition hover:bg-accent/10"
+        >
+          {household.responded ? '🎮 Play' : '🎮 RSVP (the fun way)'}
         </a>
       </div>
     </header>

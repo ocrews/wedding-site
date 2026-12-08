@@ -10,6 +10,7 @@ import {
   PICKUPS,
   QUEST_ITEMS,
   SPAWN,
+  besideNpc,
   TILES,
   WIDTH,
 } from './world';
@@ -42,6 +43,13 @@ describe('world map', () => {
     expect(MAP.every((r) => r.length === WIDTH)).toBe(true);
     expect(HEIGHT).toBeGreaterThan(20);
     for (const r of MAP) for (const c of r) expect(TILES[c], `unknown tile "${c}"`).toBeDefined();
+  });
+
+  it('the fun-way RSVP can start beside the DJ, on reachable ground', () => {
+    const at = besideNpc('dj');
+    expect(at).not.toBeNull();
+    expect(isSolid(at!.x, at!.y)).toBe(false);
+    expect(reachable().has(`${at!.x},${at!.y}`)).toBe(true);
   });
 
   it('spawns on walkable ground', () => {

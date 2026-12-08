@@ -1,4 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { AwsClient } from 'aws4fetch';
 
@@ -12,10 +13,21 @@ export interface PhotoStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   /** The object's bytes, or null if it doesn't exist. */
   get(key: string): Promise<Buffer | null>;
+  /** Size in bytes, or null if it doesn't exist. */
+  size(key: string): Promise<number | null>;
+  /** Bytes `start..end` (inclusive), for video seeking (HTTP Range). */
+  getRange(key: string, start: number, end: number): Promise<Buffer>;
   delete(key: string): Promise<void>;
+  /** Multipart upload for big videos: parts arrive in order, all but the last equal-sized. */
+  startMultipart(key: string): Promise<string>;
+  putPart(key: string, uploadId: string, partNumber: number, body: Buffer): Promise<string>;
+  completeMultipart(key: string, uploadId: string, etags: string[]): Promise<void>;
+  abortMultipart(key: string, uploadId: string): Promise<void>;
 }
 
-const KEY_RE = /^[0-9a-f-]{36}\/(full|thumb)\.webp$/;
+const UPLOAD_ID_RE = /^[A-Za-z0-9._~+/=-]{1,1024}$/;
+
+const KEY_RE = /^[0-9a-f-]{36}\/(full\.webp|thumb\.webp|clip\.mp4)$/;
 function checkKey(key: string) {
   if (!KEY_RE.test(key)) throw new Error('bad photo key');
 }
@@ -40,9 +52,47 @@ export function fsStorage(dir: string): PhotoStorage {
         throw e;
       }
     },
+    async size(key) {
+      try {
+        return (await stat(file(key))).size;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw e;
+      }
+    },
+    async getRange(key, start, end) {
+      const fh = await open(file(key), 'r');
+      try {
+        const buf = Buffer.alloc(end - start + 1);
+        const { bytesRead } = await fh.read(buf, 0, buf.length, start);
+        return buf.subarray(0, bytesRead);
+      } finally {
+        await fh.close();
+      }
+    },
     async delete(key) {
       await rm(file(key), { force: true });
       await rm(path.dirname(file(key)), { recursive: false, force: true }).catch(() => {});
+    },
+    async startMultipart(key) {
+      const f = file(key);
+      await mkdir(path.dirname(f), { recursive: true });
+      const id = randomUUID();
+      await writeFile(`${f}.${id}.part`, Buffer.alloc(0), { mode: 0o600 });
+      return id;
+    },
+    async putPart(key, uploadId, partNumber, body) {
+      if (!/^[0-9a-f-]{36}$/.test(uploadId)) throw new Error('bad upload id');
+      await appendFile(`${file(key)}.${uploadId}.part`, body);
+      return String(partNumber);
+    },
+    async completeMultipart(key, uploadId) {
+      if (!/^[0-9a-f-]{36}$/.test(uploadId)) throw new Error('bad upload id');
+      await rename(`${file(key)}.${uploadId}.part`, file(key));
+    },
+    async abortMultipart(key, uploadId) {
+      if (!/^[0-9a-f-]{36}$/.test(uploadId)) return;
+      await rm(`${file(key)}.${uploadId}.part`, { force: true });
     },
   };
 }
@@ -85,12 +135,74 @@ export function s3Storage(cfg: S3Config): PhotoStorage {
       if (!res.ok) throw new Error(`photo storage get failed (${res.status})`);
       return Buffer.from(await res.arrayBuffer());
     },
+    async size(key) {
+      const res = await call(key, { method: 'HEAD' });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`photo storage head failed (${res.status})`);
+      return Number(res.headers.get('content-length') ?? 0);
+    },
+    async getRange(key, start, end) {
+      const res = await call(key, { method: 'GET', headers: { range: `bytes=${start}-${end}` } });
+      if (!res.ok) throw new Error(`photo storage range failed (${res.status})`);
+      return Buffer.from(await res.arrayBuffer());
+    },
     async delete(key) {
       const res = await call(key, { method: 'DELETE' });
       if (!res.ok && res.status !== 404)
         throw new Error(`photo storage delete failed (${res.status})`);
     },
+    // S3 multipart (R2 supports it): create → upload parts → complete (or abort).
+    async startMultipart(key) {
+      const res = await aws.fetch(`${url(key)}?uploads`, {
+        method: 'POST',
+        headers: { 'content-type': 'video/mp4' },
+        signal: AbortSignal.timeout(20_000),
+      });
+      const xml = await res.text();
+      const id = xml.match(/<UploadId>([^<]+)<\/UploadId>/)?.[1];
+      if (!res.ok || !id || !UPLOAD_ID_RE.test(id))
+        throw new Error(`photo storage multipart start failed (${res.status})`);
+      return id;
+    },
+    async putPart(key, uploadId, partNumber, body) {
+      const q = new URLSearchParams({ partNumber: String(partNumber), uploadId });
+      const res = await aws.fetch(`${url(key)}?${q.toString()}`, {
+        method: 'PUT',
+        // A view, not a copy: pieces are 48 MB.
+        body: new Uint8Array(body.buffer, body.byteOffset, body.length),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const etag = res.headers.get('etag');
+      if (!res.ok || !etag) throw new Error(`photo storage part failed (${res.status})`);
+      return etag;
+    },
+    async completeMultipart(key, uploadId, etags) {
+      const parts = etags
+        .map(
+          (e, i) =>
+            `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e.replace(/[<>&]/g, '')}</ETag></Part>`,
+        )
+        .join('');
+      const res = await aws.fetch(`${url(key)}?uploadId=${encodeURIComponent(uploadId)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/xml' },
+        body: `<CompleteMultipartUpload>${parts}</CompleteMultipartUpload>`,
+        signal: AbortSignal.timeout(60_000),
+      });
+      const text = await res.text();
+      if (!res.ok || text.includes('<Error>'))
+        throw new Error(`photo storage multipart complete failed (${res.status})`);
+    },
+    async abortMultipart(key, uploadId) {
+      await aws
+        .fetch(`${url(key)}?uploadId=${encodeURIComponent(uploadId)}`, {
+          method: 'DELETE',
+          signal: AbortSignal.timeout(20_000),
+        })
+        .catch(() => {});
+    },
   };
 }
 
 export const photoKey = (id: string, size: 'full' | 'thumb') => `${id}/${size}.webp`;
+export const clipKey = (id: string) => `${id}/clip.mp4`;

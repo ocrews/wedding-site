@@ -70,6 +70,10 @@ export const households = pgTable(
     notes: text('notes'),
     /** Admin's test household: excluded from totals and printed slips. */
     isTest: boolean('is_test').notNull().default(false),
+    /** Simple mode (ADR-0015): no story, the page opens at the plain RSVP form. */
+    simpleMode: boolean('simple_mode').notNull().default(false),
+    /** When someone in the household first finished the story (admin's "watched" count). */
+    storyWatchedAt: ts('story_watched_at'),
     version: version(),
     createdAt: created(),
     updatedAt: updated(),
@@ -214,6 +218,30 @@ export const songVotes = pgTable(
   (t) => [
     primaryKey({ columns: [t.householdId, t.normalizedKey] }),
     index('song_votes_key_idx').on(t.normalizedKey),
+  ],
+);
+
+/**
+ * "Our story" (ADR-0015): the pages the old man reads by the fire. Each page is an 8-bit scene
+ * (id from STORY_SCENES) or an uploaded video clip (bytes in object storage, `<id>/clip.mp4`).
+ */
+export const storyPages = pgTable(
+  'story_pages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    scene: text('scene'),
+    /** Set once a clip is uploaded; the page then plays the video instead of a scene. */
+    videoBytes: integer('video_bytes'),
+    caption: text('caption').notNull(),
+    seconds: smallint('seconds').notNull().default(8),
+    version: version(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    check('story_pages_seconds', sql`${t.seconds} between 3 and 30`),
+    check('story_pages_caption_length', sql`length(${t.caption}) between 1 and 300`),
+    check('story_pages_picture', sql`${t.scene} is not null or ${t.videoBytes} is not null`),
   ],
 );
 
