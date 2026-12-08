@@ -195,9 +195,32 @@ describe.skipIf(!TEST_DATABASE_URL)('game: characters + couple (real Postgres)',
       headers: w,
       payload: { weddingMode: true },
     });
-    expect(set.json()).toEqual({ weddingMode: true });
+    expect(set.json()).toMatchObject({ weddingMode: true });
     g = (await game(h.cookies)).json();
     expect(g.weddingMode).toBe(true);
+
+    // The fun-way hint: a default until admin changes it.
+    expect(g.funHint).toMatch(/\S/);
+    const hint = await app.inject({
+      method: 'PUT',
+      url: '/admin/game/settings',
+      cookies: admin,
+      headers: w,
+      payload: { funHint: 'Seek the booth (Fake)' },
+    });
+    expect(hint.json()).toEqual({ weddingMode: true, funHint: 'Seek the booth (Fake)' });
+    expect((await game(h.cookies)).json().funHint).toBe('Seek the booth (Fake)');
+    expect(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/admin/game/settings',
+          cookies: admin,
+          headers: w,
+          payload: {},
+        })
+      ).statusCode,
+    ).toBe(400);
 
     expect((await app.inject({ method: 'GET', url: '/admin/game' })).statusCode).toBe(401);
     expect(

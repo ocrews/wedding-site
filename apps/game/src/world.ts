@@ -242,13 +242,10 @@ export function isSolid(x: number, y: number, occupied?: ReadonlySet<string>): b
   return TILES[c]?.solid ?? true;
 }
 
-/**
- * Where to stand to talk to an NPC: the first open tile beside them that can be reached from
- * the spawn, facing them (used by "RSVP (the fun way)", which starts next to the DJ).
- */
-export function besideNpc(
-  id: string,
-): { x: number; y: number; facing: 'up' | 'down' | 'left' | 'right' } | null {
+type Facing = 'up' | 'down' | 'left' | 'right';
+
+/** The first open tile beside an NPC that can be reached from the spawn, facing them. */
+function besideNpc(id: string): { x: number; y: number; facing: Facing } | null {
   const n = NPCS.find((m) => m.id === id);
   if (!n) return null;
   const r = reachableFromSpawn();
@@ -261,6 +258,19 @@ export function besideNpc(
   for (const [dx, dy, facing] of sides)
     if (r.has(`${n.x + dx},${n.y + dy}`)) return { x: n.x + dx, y: n.y + dy, facing };
   return null;
+}
+
+/**
+ * Where a household that has RSVP'd starts: inside the tent, a step back from the DJ and
+ * facing the booth (not touching anyone, so no chat opens by itself). Falls back to the spawn.
+ */
+export function tentStart(): { x: number; y: number; facing: Facing } {
+  const b = besideNpc('dj');
+  const dj = NPCS.find((n) => n.id === 'dj');
+  if (!b || !dj) return { ...SPAWN, facing: 'left' };
+  const back = { x: b.x + (b.x - dj.x), y: b.y + (b.y - dj.y), facing: b.facing };
+  const touchesNpc = NPCS.some((n) => Math.abs(n.x - back.x) + Math.abs(n.y - back.y) <= 1);
+  return reachableFromSpawn().has(`${back.x},${back.y}`) && !touchesNpc ? back : b;
 }
 
 /** Small string hash (FNV-1a) for stable, per-character placement. */

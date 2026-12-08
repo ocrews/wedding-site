@@ -157,3 +157,10 @@ export const triviaSchema = z.object({
 });
 export type TriviaQuestion = z.infer<typeof triviaSchema>;
 export const TRIVIA_MAX = 20;
+
+/**
+ * "RSVP (the fun way)": guests start at the street and get this hint (admin can change it in
+ * Admin → Game). Cryptic on purpose; the DJ in the tent runs the RSVP.
+ */
+export const FUN_HINT_MAX = 140;
+export const FUN_HINT_DEFAULT = 'The keeper of the list spins under canvas. Follow the bass.';

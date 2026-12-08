@@ -12,13 +12,18 @@ import {
   households,
   triviaQuestions,
 } from '@wedding/schema/db';
-import { GAME_IDS, TRIVIA_MAX, triviaSchema } from '@wedding/schema/game';
+import { FUN_HINT_MAX, GAME_IDS, TRIVIA_MAX, triviaSchema } from '@wedding/schema/game';
 import { readBoards } from '../game/play.js';
-import { readCouple, readWeddingMode } from '../game/data.js';
+import { readCouple, readFunHint, readWeddingMode } from '../game/data.js';
 
 /** Admin: the couple's characters + wedding mode (ADR-0009). Behind requireAdmin. */
 const slotParam = z.object({ slot: z.coerce.number().int().min(1).max(2) });
-const settingsBody = z.object({ weddingMode: z.boolean() });
+const settingsBody = z
+  .object({
+    weddingMode: z.boolean().optional(),
+    funHint: z.string().trim().min(1).max(FUN_HINT_MAX).optional(),
+  })
+  .refine((b) => b.weddingMode !== undefined || b.funHint !== undefined, 'nothing to change');
 
 export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void {
   const pre = { preHandler: app.requireAdmin };
@@ -40,6 +45,7 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
   app.get('/admin/game', pre, async () => ({
     couple: await readCouple(db),
     weddingMode: await readWeddingMode(db),
+    funHint: await readFunHint(db),
     pendingMessages: await pendingCount(),
   }));
 
@@ -134,24 +140,24 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
   app.put('/admin/game/settings', pre, async (req, reply) => {
     const b = settingsBody.safeParse(req.body);
     if (!b.success) return bad(reply, b.error);
+    const changes = Object.entries(b.data).filter(([, v]) => v !== undefined);
     await db.transaction(async (tx) => {
-      await tx
-        .insert(gameSettings)
-        .values({ key: 'weddingMode', value: b.data.weddingMode })
-        .onConflictDoUpdate({
-          target: gameSettings.key,
-          set: { value: b.data.weddingMode, updatedAt: new Date() },
+      for (const [key, value] of changes) {
+        await tx
+          .insert(gameSettings)
+          .values({ key, value })
+          .onConflictDoUpdate({ target: gameSettings.key, set: { value, updatedAt: new Date() } });
+        await tx.insert(auditLog).values({
+          actorType: 'admin',
+          actorId: req.admin?.actor ?? '',
+          entity: 'game_settings',
+          entityId: key,
+          action: key === 'weddingMode' ? (value ? 'enable' : 'disable') : 'update',
+          requestId: req.id,
         });
-      await tx.insert(auditLog).values({
-        actorType: 'admin',
-        actorId: req.admin?.actor ?? '',
-        entity: 'game_settings',
-        entityId: 'weddingMode',
-        action: b.data.weddingMode ? 'enable' : 'disable',
-        requestId: req.id,
-      });
+      }
     });
-    return { weddingMode: b.data.weddingMode };
+    return { weddingMode: await readWeddingMode(db), funHint: await readFunHint(db) };
   });
 
   const audit = (

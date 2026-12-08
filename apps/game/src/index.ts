@@ -53,8 +53,8 @@ export interface GameOptions {
   others?: OtherGuest[] | undefined;
   weddingMode?: boolean | undefined;
   progress?: WorldProgress | undefined;
-  /** Start beside this NPC instead of at the spawn (e.g. 'dj'). */
-  startBeside?: string | undefined;
+  /** Start in the tent instead of at the street (households that have RSVP'd). */
+  startAt?: 'tent' | undefined;
 }
 
 export interface GameHandle {

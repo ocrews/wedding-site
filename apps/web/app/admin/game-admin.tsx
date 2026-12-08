@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { type AvatarLook, COUPLE_SLOTS } from '@wedding/schema/avatar';
+import { FUN_HINT_MAX } from '@wedding/schema/game';
 import { CharacterCreator, Preview } from '../_game/character-creator';
 import { MessagesAdmin } from './messages-admin';
 import { ScoresAdmin, TriviaAdmin } from './trivia-admin';
@@ -34,14 +35,18 @@ const card = 'rounded-2xl border border-line bg-surface p-4';
 const input = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm';
 
 export function GameAdmin() {
-  const [data, setData] = useState<{ couple: Couple[]; weddingMode: boolean } | null>(null);
+  const [data, setData] = useState<{
+    couple: Couple[];
+    weddingMode: boolean;
+    funHint: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
     let alive = true;
-    api<{ couple: Couple[]; weddingMode: boolean }>('/game').then(
+    api<{ couple: Couple[]; weddingMode: boolean; funHint: string }>('/game').then(
       (d) => alive && setData(d),
       (e: unknown) => alive && setError((e as Error).message),
     );
@@ -82,6 +87,18 @@ export function GameAdmin() {
           {data.weddingMode ? 'Turn off' : 'Turn on'}
         </button>
       </section>
+      <FunHint
+        key={data.funHint}
+        value={data.funHint}
+        onSave={async (funHint) => {
+          try {
+            await api('/game/settings', 'PUT', { funHint });
+            reload();
+          } catch (e) {
+            setError((e as Error).message);
+          }
+        }}
+      />
       <MessagesAdmin />
       <TriviaAdmin />
       <ScoresAdmin />
@@ -213,6 +230,36 @@ function CoupleCard({
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+/** The hint guests get when they arrive by "RSVP (the fun way)" (they start at the street). */
+function FunHint({ value, onSave }: { value: string; onSave: (v: string) => Promise<void> }) {
+  const [text, setText] = useState(value);
+  return (
+    <section className={`${card} flex flex-col gap-2`}>
+      <div className="font-display text-xl">Fun-way hint</div>
+      <p className="text-sm text-muted">
+        Shown when a guest taps “RSVP (the fun way)”. They start at the street and have to find the
+        DJ in the tent. After they RSVP, the game always starts in the tent.
+      </p>
+      <div className="flex gap-2">
+        <input
+          aria-label="Fun-way hint"
+          maxLength={FUN_HINT_MAX}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className="flex-1 rounded border border-line bg-surface px-2 py-1.5 text-sm"
+        />
+        <button
+          className="rounded-full bg-accent px-4 py-1.5 text-sm text-surface disabled:opacity-30"
+          disabled={!text.trim() || text === value}
+          onClick={() => void onSave(text.trim())}
+        >
+          Save
+        </button>
+      </div>
     </section>
   );
 }

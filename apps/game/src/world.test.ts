@@ -10,7 +10,8 @@ import {
   PICKUPS,
   QUEST_ITEMS,
   SPAWN,
-  besideNpc,
+  tentStart,
+  tileAt,
   TILES,
   WIDTH,
 } from './world';
@@ -45,11 +46,12 @@ describe('world map', () => {
     for (const r of MAP) for (const c of r) expect(TILES[c], `unknown tile "${c}"`).toBeDefined();
   });
 
-  it('the fun-way RSVP can start beside the DJ, on reachable ground', () => {
-    const at = besideNpc('dj');
-    expect(at).not.toBeNull();
-    expect(isSolid(at!.x, at!.y)).toBe(false);
-    expect(reachable().has(`${at!.x},${at!.y}`)).toBe(true);
+  it('households that have RSVP’d start in the tent, near the DJ but not touching anyone', () => {
+    const at = tentStart();
+    expect(isSolid(at.x, at.y)).toBe(false);
+    expect(reachable().has(`${at.x},${at.y}`)).toBe(true);
+    expect(tileAt(at.x, at.y)).toBe('t');
+    expect(NPCS.some((n) => Math.abs(n.x - at.x) + Math.abs(n.y - at.y) <= 1)).toBe(false);
   });
 
   it('spawns on walkable ground', () => {

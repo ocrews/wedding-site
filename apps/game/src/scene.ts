@@ -16,7 +16,7 @@ import {
   QUEST_ITEMS,
   scatter,
   SPAWN,
-  besideNpc,
+  tentStart,
   TILE,
   tileAt,
   WIDTH,
@@ -72,8 +72,8 @@ export interface SceneHooks {
   progress?: WorldProgress | undefined;
   /** Walked onto a gnome, quest item or the mushroom. */
   onPickup?: ((p: Pickup) => void) | undefined;
-  /** Start beside this NPC, facing them, instead of at the spawn (e.g. 'dj'). */
-  startBeside?: string | undefined;
+  /** Start in the tent instead of at the street (households that have RSVP'd). */
+  startAt?: 'tent' | undefined;
 }
 
 const STEP_MS = 150;
@@ -189,8 +189,8 @@ export class WorldScene extends Phaser.Scene {
   init(data: SceneHooks) {
     this.hooks = data;
     if (data.progress) this.progress = data.progress;
-    const at = data.startBeside ? besideNpc(data.startBeside) : null;
-    if (at) {
+    if (data.startAt === 'tent') {
+      const at = tentStart();
       this.pos = { x: at.x, y: at.y };
       this.facing = at.facing;
     }

@@ -2,6 +2,7 @@ import { eq, isNotNull } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { avatars, gameSettings } from '@wedding/schema/db';
 import { lookSchema, WEDDING_OUTFITS } from '@wedding/schema/avatar';
+import { FUN_HINT_DEFAULT } from '@wedding/schema/game';
 
 /** A stored look, upgraded to the current shape (null if it isn't a valid look). */
 export const storedLook = (v: unknown) => {
@@ -41,4 +42,10 @@ export async function readCouple(db: Db): Promise<CoupleOut[]> {
 export async function readWeddingMode(db: Db): Promise<boolean> {
   const [row] = await db.select().from(gameSettings).where(eq(gameSettings.key, 'weddingMode'));
   return row?.value === true;
+}
+
+/** The hint shown when a guest arrives by "RSVP (the fun way)" (Admin → Game). */
+export async function readFunHint(db: Db): Promise<string> {
+  const [row] = await db.select().from(gameSettings).where(eq(gameSettings.key, 'funHint'));
+  return typeof row?.value === 'string' && row.value.trim() ? row.value : FUN_HINT_DEFAULT;
 }

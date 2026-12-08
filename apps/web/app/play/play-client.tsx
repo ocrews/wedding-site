@@ -21,6 +21,7 @@ export function PlayClient({
   couple,
   others,
   weddingMode,
+  funHint,
   household,
 }: {
   mode: 'guest' | 'couple';
@@ -30,6 +31,7 @@ export function PlayClient({
   couple: Couple[];
   others: Other[];
   weddingMode: boolean;
+  funHint?: string | undefined;
   household: Household | null;
 }) {
   const [players, setPlayers] = useState(initialPlayers);
@@ -54,6 +56,7 @@ export function PlayClient({
         couple={couple.filter((c) => c.slot !== p.coupleSlot)}
         others={others}
         weddingMode={weddingMode}
+        funHint={funHint}
         household={household}
         playerId={mode === 'guest' ? p.id : null}
         playerName={p.name}
