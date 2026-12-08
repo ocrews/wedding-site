@@ -1,10 +1,11 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { type Field, ITEM_FIELDS, type ItemType, SECTIONS } from '@wedding/schema/content';
+import { type Field, ITEM_FIELDS, type ItemType, MODULES } from '@wedding/schema/content';
 
-// Admin content editor: one card per guest-page section; add, edit, reorder, delete items,
-// publish/hide a section, and bulk-import JSON. Forms are generated from the shared schemas.
+// Admin page editor: one card per page module, in page order. Move modules up/down, rename,
+// show/hide them; for item modules add, edit, reorder and delete items. Bulk-import JSON.
+// Forms are generated from the shared schemas (MODULES / ITEM_FIELDS in @wedding/schema).
 
 interface Item {
   id: string;
@@ -15,9 +16,19 @@ interface Item {
 interface Sec {
   key: string;
   label: string;
+  kind: 'items' | 'widget';
+  required: boolean;
   status: 'draft' | 'published';
   items: Item[];
 }
+
+/** What each live-data module shows, for the admin card. */
+const WIDGET_NOTE: Record<string, string> = {
+  rsvp: 'The RSVP form. Always shown.',
+  songs: 'Shared song requests with upvotes. Approve requests in Site & songs.',
+  wall: 'Congrats messages you approved in Game → Messages.',
+  game: 'The “Explore the party grounds” card that opens the game.',
+};
 
 async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(`/api/admin${path}`, {
@@ -53,6 +64,16 @@ function summary(type: string, b: Record<string, unknown>) {
       return v('question');
     case 'registry':
       return v('label');
+    case 'story':
+      return v('heading') || v('body').slice(0, 60);
+    case 'milestone':
+      return `${v('when')} · ${v('title')}`;
+    case 'member':
+      return `${v('name')} · ${v('role')}`;
+    case 'spot':
+      return `${v('label')} (${v('x')}, ${v('y')})`;
+    case 'place':
+      return `${v('name')} · ${v('category')}`;
     default:
       return v('title') || v('name');
   }
@@ -95,8 +116,8 @@ export function ContentAdmin() {
   return (
     <div className="flex w-full flex-col gap-6 text-left">
       <p className="text-sm text-muted">
-        Everything here is shown only to guests who signed in with a code. Hidden sections and empty
-        sections don’t show up for guests.
+        The guest page, top to bottom. Everything is shown only to guests who signed in with a code.
+        Hidden modules, and modules with nothing in them yet, don’t show up for guests.
       </p>
       {error && (
         <p role="alert" className="rounded-lg border border-rave p-3 text-sm">
@@ -104,8 +125,14 @@ export function ContentAdmin() {
         </p>
       )}
       <Importer run={run} />
-      {sections.map((sec) => (
-        <SectionCard key={sec.key} sec={sec} run={run} />
+      {sections.map((sec, i) => (
+        <SectionCard
+          key={sec.key}
+          sec={sec}
+          run={run}
+          first={i === 0}
+          last={i === sections.length - 1}
+        />
       ))}
     </div>
   );
@@ -114,32 +141,137 @@ export function ContentAdmin() {
 function SectionCard({
   sec,
   run,
+  first,
+  last,
 }: {
   sec: Sec;
   run: (fn: () => Promise<unknown>) => Promise<boolean>;
+  first: boolean;
+  last: boolean;
 }) {
-  const types = (SECTIONS.find((s) => s.key === sec.key)?.types ?? []) as readonly ItemType[];
+  const mod = MODULES.find((m) => m.key === sec.key);
+  const types = (mod?.types ?? []) as readonly ItemType[];
   const [adding, setAdding] = useState<ItemType | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const shown = sec.status === 'published';
 
   return (
-    <section className={card}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-2xl">{sec.label}</h2>
-        <button
-          className={quiet}
-          onClick={() =>
-            run(() =>
-              api(`/content/sections/${sec.key}`, 'PATCH', {
-                status: sec.status === 'published' ? 'draft' : 'published',
-              }),
-            )
-          }
-        >
-          {sec.status === 'published' ? 'Shown to guests · hide' : 'Hidden · show to guests'}
-        </button>
+    <section className={`${card} ${shown ? '' : 'opacity-70'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {renaming !== null ? (
+          <form
+            className="flex flex-1 gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await run(() => api(`/content/sections/${sec.key}`, 'PATCH', { label: renaming }))
+              )
+                setRenaming(null);
+            }}
+          >
+            <label className="sr-only" htmlFor={`label-${sec.key}`}>
+              Label
+            </label>
+            <input
+              id={`label-${sec.key}`}
+              className={input}
+              maxLength={40}
+              value={renaming}
+              placeholder={mod?.label}
+              onChange={(e) => setRenaming(e.target.value)}
+            />
+            <button className={quiet} type="submit">
+              Save
+            </button>
+            <button className={quiet} type="button" onClick={() => setRenaming(null)}>
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <h2 className="font-display text-2xl">
+            {sec.label}
+            {mod && sec.label !== mod.label && (
+              <span className="ml-2 text-xs text-muted">({mod.label})</span>
+            )}
+          </h2>
+        )}
+        <span className="flex flex-wrap gap-1">
+          <button
+            className={quiet}
+            disabled={first}
+            aria-label={`Move ${sec.label} up the page`}
+            onClick={() =>
+              run(() => api(`/content/sections/${sec.key}/move`, 'POST', { direction: 'up' }))
+            }
+          >
+            ↑
+          </button>
+          <button
+            className={quiet}
+            disabled={last}
+            aria-label={`Move ${sec.label} down the page`}
+            onClick={() =>
+              run(() => api(`/content/sections/${sec.key}/move`, 'POST', { direction: 'down' }))
+            }
+          >
+            ↓
+          </button>
+          <button className={quiet} onClick={() => setRenaming(sec.label)}>
+            Rename
+          </button>
+          {sec.required ? (
+            <span className="px-2 py-1 text-xs text-muted">Always shown</span>
+          ) : (
+            <button
+              className={quiet}
+              onClick={() =>
+                run(() =>
+                  api(`/content/sections/${sec.key}`, 'PATCH', {
+                    status: shown ? 'draft' : 'published',
+                  }),
+                )
+              }
+            >
+              {shown ? 'Shown to guests · hide' : 'Hidden · show to guests'}
+            </button>
+          )}
+        </span>
       </div>
 
+      {sec.kind === 'widget' ? (
+        <p className="mt-2 text-sm text-muted">{WIDGET_NOTE[sec.key] ?? 'Live data.'}</p>
+      ) : (
+        <ItemsList
+          sec={sec}
+          run={run}
+          types={types}
+          {...{ adding, setAdding, editing, setEditing }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ItemsList({
+  sec,
+  run,
+  types,
+  adding,
+  setAdding,
+  editing,
+  setEditing,
+}: {
+  sec: Sec;
+  run: (fn: () => Promise<unknown>) => Promise<boolean>;
+  types: readonly ItemType[];
+  adding: ItemType | null;
+  setAdding: (t: ItemType | null) => void;
+  editing: string | null;
+  setEditing: (id: string | null) => void;
+}) {
+  return (
+    <>
       <ul className="mt-3 flex flex-col gap-2">
         {sec.items.length === 0 && <li className="text-sm text-muted">Nothing here yet.</li>}
         {sec.items.map((it, i) => (
@@ -232,7 +364,7 @@ function SectionCard({
           ))}
         </div>
       )}
-    </section>
+    </>
   );
 }
 

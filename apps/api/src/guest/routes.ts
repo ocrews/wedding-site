@@ -15,7 +15,8 @@ import {
   songRequests,
   tickets,
 } from '@wedding/schema/db';
-import { readContent } from '../admin/content.js';
+import { moduleOn, readContent } from '../admin/content.js';
+import { inheritedSongStatus, readSite, readSongs, readWall, voteSong } from '../site/data.js';
 import { lookSchema } from '@wedding/schema/avatar';
 import { readCouple, readWeddingMode } from '../game/data.js';
 import { mayWear, playRoutes, readProgress } from '../game/play.js';
@@ -293,15 +294,50 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
       authed(async (s) => view(s.householdId)),
     );
 
-    // Wedding info (schedule, travel, hotels, FAQ…): published sections only, household-gated.
+    // The page: site settings + visible modules in order (story, schedule, hotels, FAQ…).
     scope.get(
       '/guest/content',
       authed(async () => ({
-        sections: (await readContent(db, true)).map(({ status: _s, ...sec }) => ({
+        site: (await readSite(db)).settings,
+        sections: (await readContent(db, true)).map(({ status: _s, required: _r, ...sec }) => ({
           ...sec,
           items: sec.items.map(({ version: _v, ...i }) => i),
         })),
       })),
+    );
+
+    // Shared song requests (approved only) with upvotes. Off unless the Songs module is shown.
+    const songsOn = async () => {
+      if (!(await moduleOn(db, 'songs'))) throw new HttpError(404, { error: 'not_found' });
+    };
+    scope.get(
+      '/guest/songs',
+      authed(async (s) => {
+        await songsOn();
+        return readSongs(db, s.householdId);
+      }),
+    );
+    scope.post(
+      '/guest/songs/vote',
+      authed(async (s, req) => {
+        await songsOn();
+        const b = z
+          .object({ key: z.string().min(3).max(402), on: z.boolean() })
+          .safeParse(req.body);
+        if (!b.success) throw new HttpError(400, { error: 'invalid_request' });
+        if (!(await voteSong(db, s.householdId, b.data.key, b.data.on)))
+          throw new HttpError(404, { error: 'not_found' });
+        return readSongs(db, s.householdId);
+      }),
+    );
+
+    // Guest wall: approved congrats messages. Off unless the Guest wall module is shown.
+    scope.get(
+      '/guest/wall',
+      authed(async (s) => {
+        if (!(await moduleOn(db, 'wall'))) throw new HttpError(404, { error: 'not_found' });
+        return { messages: await readWall(db, s.householdId) };
+      }),
     );
 
     // The game: who in this household can play (and their saved looks), the couple, wedding mode.
@@ -620,10 +656,20 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
           });
       }
 
+      // A song the couple already approved (or hid) keeps that status, including this
+      // household's own copy (read before the old rows are replaced).
+      const decided = await inheritedSongStatus(
+        tx,
+        body.songs.filter((s) => s.kind === 'dj').map((s) => songKey(s.title, s.artist)),
+      );
       await tx.delete(songRequests).where(eq(songRequests.householdId, householdId));
       if (body.songs.length) {
         await tx.insert(songRequests).values(
           body.songs.map((s, i) => ({
+            status:
+              s.kind === 'dj'
+                ? (decided.get(songKey(s.title, s.artist)) ?? ('pending' as const))
+                : ('pending' as const),
             householdId,
             kind: s.kind,
             title: s.title,

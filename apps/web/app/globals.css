@@ -11,8 +11,18 @@
   --color-moss: var(--wd-color-accent-2);
   --color-rave: var(--wd-color-accent-3);
   --color-line: var(--wd-color-border);
+  --color-on-accent: var(--wd-color-on-accent);
+  --color-glow: var(--wd-color-bg-glow);
+  --color-light: var(--wd-color-light);
   --font-display: var(--wd-font-display);
   --font-body: var(--wd-font-body);
+  --font-accent: var(--wd-font-accent);
+  --radius-card: var(--wd-radius-card);
+}
+
+/* Display type takes its weight from the theme (unlayered, so it wins over utilities). */
+.font-display {
+  font-weight: var(--wd-display-weight);
 }
 
 html {
@@ -23,4 +33,59 @@ body {
   background: var(--wd-color-bg);
   color: var(--wd-color-text);
   font-family: var(--wd-font-body);
+}
+
+/* Card/box outline: width and colour come from the theme (ink lines in the meadow preset). */
+@utility border-theme {
+  border-width: var(--wd-border-width);
+  border-color: var(--wd-color-border);
+}
+
+/* String lights: a slow fade, never a flash (photosensitivity; see ADR-0009). */
+@keyframes wd-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Hero lasers (tent-scene.tsx): beams sweep slowly and drift through the theme's colours.
+   Smooth movement only; no blinking (photosensitivity). Still with reduced motion. */
+@keyframes wd-sweep {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+@keyframes wd-beam-color {
+  0%,
+  100% {
+    stroke: var(--wd-color-accent-3);
+  }
+  33% {
+    stroke: var(--wd-color-accent-2);
+  }
+  66% {
+    stroke: var(--wd-color-light);
+  }
+}
+.wd-laser {
+  transform-box: view-box;
+  transform-origin: 160px 150px;
+  animation: wd-sweep 7s ease-in-out infinite alternate;
+}
+.wd-beam {
+  stroke: var(--wd-color-accent-3);
+  animation: wd-beam-color 9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-laser,
+  .wd-beam {
+    animation: none;
+  }
 }

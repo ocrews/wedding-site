@@ -1,5 +1,16 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+// Self-hosted fonts for the theme presets (packages/ui/src/tokens.css). Browsers only download
+// the files a page actually uses, so unused presets cost nothing.
+import '@fontsource/cormorant-garamond/latin-500.css';
+import '@fontsource/cormorant-garamond/latin-600.css';
+import '@fontsource/cormorant-garamond/latin-700.css';
+import '@fontsource-variable/nunito-sans/wght.css';
+import '@fontsource-variable/fraunces/wght.css';
+import '@fontsource-variable/karla/wght.css';
+import '@fontsource-variable/unbounded/wght.css';
+import '@fontsource-variable/space-grotesk/wght.css';
+import '@fontsource/press-start-2p/latin-400.css';
 import './globals.css';
 
 export const metadata: Metadata = {

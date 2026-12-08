@@ -4,8 +4,11 @@ import {
   ITEM_TYPES,
   itemSchemas,
   parseItem,
+  MODULE_KEYS,
+  MODULES,
   sectionAllows,
   SECTIONS,
+  siteSettingsSchema,
 } from './content.js';
 
 describe('content schemas', () => {
@@ -47,5 +50,37 @@ describe('content schemas', () => {
       ok: true,
     });
     expect(parseItem('nope', {})).toMatchObject({ ok: false });
+  });
+
+  it('modules have unique keys; widgets hold no items; RSVP is required', () => {
+    expect(new Set(MODULE_KEYS).size).toBe(MODULES.length);
+    for (const m of MODULES) if (m.kind === 'widget') expect(m.types).toEqual([]);
+    expect(SECTIONS.map((s) => s.key)).not.toContain('rsvp');
+    expect(MODULES.find((m) => m.key === 'rsvp')).toMatchObject({ required: true, on: true });
+  });
+
+  it('new item types validate', () => {
+    expect(parseItem('spot', { label: 'Tent', kind: 'tent', x: '40', y: 101 })).toMatchObject({
+      ok: false,
+    });
+    expect(parseItem('spot', { label: 'Tent', kind: 'tent', x: '40', y: '20' })).toEqual({
+      ok: true,
+      body: { label: 'Tent', kind: 'tent', x: 40, y: 20 },
+    });
+    expect(
+      parseItem('place', { name: 'Cafe (Fake)', category: 'coffee', url: 'http://x.test' }),
+    ).toMatchObject({ ok: false });
+    expect(parseItem('member', { name: 'Sam (Fake)', role: 'Best man' })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it('site settings default the theme and need an offset on the date', () => {
+    expect(siteSettingsSchema.parse({})).toEqual({ theme: 'lantern' });
+    expect(siteSettingsSchema.safeParse({ weddingAt: '2030-06-01T16:00:00' }).success).toBe(false);
+    expect(
+      siteSettingsSchema.parse({ theme: 'meadow', weddingAt: '2030-06-01T16:00:00-05:00' }),
+    ).toMatchObject({ theme: 'meadow' });
+    expect(siteSettingsSchema.safeParse({ theme: 'disco' }).success).toBe(false);
   });
 });

@@ -36,5 +36,13 @@ export interface ContentItem {
 export interface ContentSection {
   key: string;
   label: string;
+  kind: 'items' | 'widget';
   items: ContentItem[];
+}
+
+export interface SiteSettings {
+  theme: 'lantern' | 'meadow' | 'rave';
+  weddingAt?: string;
+  tagline?: string;
+  subline?: string;
 }

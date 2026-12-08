@@ -6,6 +6,7 @@ import {
   guests,
   households,
   rsvps,
+  siteSettings,
   songRequests,
 } from '@wedding/schema/db';
 import { FAKE_EMAIL_DOMAIN, FAKE_MARKER, fakeHouseholds, makeFaker } from '@wedding/seed';
@@ -84,6 +85,8 @@ export async function seedFakeData(
             title: `Song ${i} (Fake)`,
             artist: 'The Placeholders',
             normalizedKey: `song ${i} (fake)|the placeholders`,
+            // Some already approved, so the shared request list has something to vote on.
+            status: i % 4 === 0 ? ('approved' as const) : ('pending' as const),
           },
           {
             householdId: household.id,
@@ -183,14 +186,85 @@ export async function seedFakeData(
           body: { label: `Sample registry ${F}`, url: 'https://example.test/registry' },
         },
       ],
+      story: [
+        {
+          type: 'story',
+          body: {
+            heading: 'How it started',
+            body: `A placeholder story about two people and a very good party ${F}.`,
+          },
+        },
+        { type: 'milestone', body: { when: 'Year one', title: `We met ${F}` } },
+        { type: 'milestone', body: { when: 'Year two', title: `First adventure ${F}` } },
+        { type: 'milestone', body: { when: 'Year three', title: `The question ${F}` } },
+      ],
+      party: [
+        { type: 'member', body: { name: `Sam ${F}`, role: 'Maid of honor' } },
+        { type: 'member', body: { name: `Alex ${F}`, role: 'Best man' } },
+        { type: 'member', body: { name: `Jo ${F}`, role: 'Bridesmaid' } },
+        { type: 'member', body: { name: `Lee ${F}`, role: 'Groomsman' } },
+      ],
+      map: [
+        {
+          type: 'spot',
+          body: { label: 'Party tent', kind: 'tent', x: 34, y: 42, note: 'Dinner and dancing.' },
+        },
+        { type: 'spot', body: { label: 'Ceremony clearing', kind: 'ceremony', x: 68, y: 30 } },
+        {
+          type: 'spot',
+          body: {
+            label: 'Parking',
+            kind: 'parking',
+            x: 14,
+            y: 82,
+            note: 'On the grass past the gate.',
+          },
+        },
+        { type: 'spot', body: { label: 'Bar', kind: 'bar', x: 50, y: 58 } },
+      ],
+      nearby: [
+        {
+          type: 'place',
+          body: {
+            name: `Sample Diner ${F}`,
+            category: 'eat',
+            url: 'https://example.test/diner',
+            distance: '8 min',
+          },
+        },
+        {
+          type: 'place',
+          body: {
+            name: `Bean There ${F}`,
+            category: 'coffee',
+            url: 'https://example.test/coffee',
+            distance: '5 min',
+          },
+        },
+        {
+          type: 'place',
+          body: {
+            name: `Lookout Trail ${F}`,
+            category: 'outdoors',
+            url: 'https://example.test/trail',
+            note: 'Easy loop, great views.',
+          },
+        },
+      ],
     };
     await tx.insert(contentSections).values(
-      Object.keys(content).map((key) => ({
+      [...Object.keys(content), 'songs', 'wall'].map((key) => ({
         key,
         status: 'published' as const,
         publishedAt: new Date(),
       })),
     );
+    // A countdown target ~4 months out (fake; prod sets the real one in Admin → Site).
+    const at = new Date(Date.now() + 120 * 86_400_000).toISOString().slice(0, 10);
+    await tx.insert(siteSettings).values({
+      key: 'site',
+      value: { theme: 'lantern', weddingAt: `${at}T16:00:00-05:00`, subline: `${F} · Somewhere` },
+    });
     await tx.insert(contentItems).values(
       Object.entries(content).flatMap(([sectionKey, items]) =>
         items.map((it, sortOrder) => ({

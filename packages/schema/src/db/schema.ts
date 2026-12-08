@@ -160,10 +160,14 @@ export const songRequests = pgTable(
 
 // ---------------------------------------------------------------- content (CMS)
 
+/** One row per page module (MODULES in src/content.ts): shown or hidden, order, label. */
 export const contentSections = pgTable('content_sections', {
-  /** home, schedule, travel, stay, venue, faq, registry */
   key: text('key').primaryKey(),
   status: contentStatus('status').notNull().default('draft'),
+  /** Position on the page; null = the registry's default order. */
+  sortOrder: integer('sort_order'),
+  /** Heading/tab label override; null = the registry's label. */
+  label: text('label'),
   publishedAt: ts('published_at'),
   version: version(),
   updatedAt: updated(),
@@ -185,6 +189,32 @@ export const contentItems = pgTable(
     updatedAt: updated(),
   },
   (t) => [index('content_items_section_idx').on(t.sectionKey, t.sortOrder)],
+);
+
+/** Site-wide settings edited in admin (theme preset, date for the countdown, hero lines). One
+ * row per key; values are validated by siteSettingsSchema in src/content.ts. */
+export const siteSettings = pgTable('site_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  version: version(),
+  updatedAt: updated(),
+});
+
+/** Upvotes on shared song requests: one per household per song (grouped by normalized key, so
+ * re-submitting an RSVP keeps them). */
+export const songVotes = pgTable(
+  'song_votes',
+  {
+    householdId: uuid('household_id')
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    normalizedKey: text('normalized_key').notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.householdId, t.normalizedKey] }),
+    index('song_votes_key_idx').on(t.normalizedKey),
+  ],
 );
 
 // ---------------------------------------------------------------- admin + cross-cutting

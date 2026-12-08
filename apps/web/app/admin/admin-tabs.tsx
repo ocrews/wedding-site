@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { ContentAdmin } from './content-admin';
 import { GameAdmin } from './game-admin';
 import { GuestAdmin } from './guest-admin';
+import { SiteAdmin } from './site-admin';
 import { TicketsAdmin } from './tickets-admin';
 
 const TABS = [
   { key: 'guests', label: 'Guests' },
-  { key: 'content', label: 'Content' },
+  { key: 'content', label: 'Page' },
+  { key: 'site', label: 'Site & songs' },
   { key: 'game', label: 'Game' },
   { key: 'tickets', label: 'Tickets' },
 ] as const;
@@ -19,16 +21,24 @@ export function AdminTabs() {
   const [refresh, setRefresh] = useState(0);
   const [badges, setBadges] = useState<Partial<Record<Tab, number>>>({});
 
-  // Counts for the tab badges: messages waiting for approval, open tickets.
+  // Counts for the tab badges: messages and songs waiting for approval, open tickets.
   useEffect(() => {
     let alive = true;
     const get = (url: string) =>
       fetch(url, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
-    Promise.all([get('/api/admin/game'), get('/api/admin/tickets')]).then(([g, t]) => {
-      if (alive) setBadges({ game: g?.pendingMessages ?? 0, tickets: t?.open ?? 0 });
-    });
+    Promise.all([get('/api/admin/game'), get('/api/admin/tickets'), get('/api/admin/songs')]).then(
+      ([g, t, s]) => {
+        if (!alive) return;
+        const songs = (s?.songs ?? []) as { status: string }[];
+        setBadges({
+          game: g?.pendingMessages ?? 0,
+          tickets: t?.open ?? 0,
+          site: songs.filter((x) => x.status === 'pending').length,
+        });
+      },
+    );
     return () => {
       alive = false;
     };
@@ -65,6 +75,8 @@ export function AdminTabs() {
         <GuestAdmin />
       ) : tab === 'content' ? (
         <ContentAdmin />
+      ) : tab === 'site' ? (
+        <SiteAdmin />
       ) : tab === 'game' ? (
         <GameAdmin />
       ) : (
