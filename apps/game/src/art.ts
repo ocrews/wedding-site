@@ -358,6 +358,117 @@ export function shed(c: Ctx, w: number, h: number) {
   outline(c);
 }
 
+/**
+ * The chicken coop: a little plank house with a shingled roof and an open gate (with a ramp) at
+ * `gate` tiles from the left on the bottom row.
+ */
+export function coop(c: Ctx, w: number, h: number, gate: number) {
+  const W = w * 16;
+  const H = h * 16;
+  px(c, 1, 5, PAL.bark, W - 2, H - 6);
+  for (let x = 3; x < W - 2; x += 4) px(c, x, 6, PAL.barkDark, 1, H - 8);
+  px(c, 0, 1, PAL.stoneDark, W, 6);
+  for (let x = 1; x < W; x += 5) px(c, x, 2, PAL.stone, 3, 1);
+  for (let x = 3; x < W; x += 5) px(c, x, 4, PAL.stone, 3, 1);
+  px(c, W / 2 - 3, 9, PAL.hay, 6, 4);
+  px(c, W / 2 - 3, 9, PAL.barkDark, 6, 1);
+  const gx = gate * 16 + 3;
+  px(c, gx, H - 13, PAL.ink, 10, 12);
+  px(c, gx + 1, H - 6, PAL.hayDark, 8, 2);
+  px(c, gx - 1, H - 2, PAL.plank, 12, 2);
+  outline(c);
+}
+
+/** A chicken (16×16), facing right; flip the image for left. Frame 1 is mid-step. */
+export function chicken(c: Ctx, kind: 'hen' | 'skittish' | 'rooster', frame: 0 | 1) {
+  const body = kind === 'rooster' ? PAL.roofLight : kind === 'skittish' ? PAL.khaki : PAL.white;
+  const wing = kind === 'rooster' ? PAL.roofDark : kind === 'skittish' ? PAL.khakiDark : PAL.stem;
+  if (kind === 'rooster') {
+    px(c, 2, 4, PAL.leaf, 2, 4);
+    px(c, 1, 3, PAL.ink, 2, 3);
+    px(c, 3, 2, PAL.teal, 2, 3);
+  }
+  ellipse(c, 7, 10, 5, 3, body);
+  px(c, 9, 4, body, 4, 5);
+  px(c, 5, 9, wing, 4, 2);
+  if (kind === 'skittish')
+    for (const [x, y] of [
+      [4, 9],
+      [7, 11],
+      [10, 9],
+    ] as const)
+      px(c, x, y, PAL.bark);
+  px(c, 11, 5, PAL.ink);
+  px(c, 13, 6, PAL.gold, 2, 1);
+  px(c, 10, kind === 'rooster' ? 1 : 3, PAL.red, 2, kind === 'rooster' ? 3 : 1);
+  px(c, 12, 7, PAL.red, 1, 2);
+  px(c, frame ? 5 : 6, 13, PAL.gold, 1, 2);
+  px(c, frame ? 9 : 8, 13, PAL.gold, 1, 2);
+  outline(c);
+  c.globalCompositeOperation = 'destination-over';
+  ellipse(c, 7, 15, 4, 1, PAL.shadow);
+  c.globalCompositeOperation = 'source-over';
+}
+
+/**
+ * A friendly ghost (16×24): white and soft, with a wispy tail that curls (frame 0–2) and one
+ * detail so you can tell the two apart. Drawn opaque; the scene makes it translucent.
+ */
+export function ghost(
+  c: Ctx,
+  detail: 'none' | 'hat' | 'cap' | 'glasses' | 'beard' | 'moustache' | 'pipe',
+  frame: number,
+) {
+  const body = PAL.white;
+  const soft = '#dfe9f2';
+  ellipse(c, 8, 8, 6, 6, body);
+  px(c, 2, 8, body, 13, 7);
+  // the wispy tail: three tapering curls that sway with the frame
+  const sway = [0, 1, 2, 1][frame % 4]!;
+  px(c, 3 + sway, 15, body, 10, 2);
+  px(c, 5 + sway, 17, body, 7, 2);
+  px(c, 7 + sway * 2, 19, body, 4, 2);
+  px(c, 9 + sway * 2, 21, soft, 2, 1);
+  px(c, 3, 13, soft, 2, 2);
+  px(c, 12, 12, soft, 2, 3);
+  // little arms
+  px(c, 1, 10, body, 2, 3);
+  px(c, 14, 10, body, 2, 3);
+  // kind face
+  px(c, 5, 7, PAL.ink, 2, 2);
+  px(c, 10, 7, PAL.ink, 2, 2);
+  px(c, 7, 11, PAL.ink, 3, 1);
+  px(c, 4, 10, '#f4c9d4', 2, 1);
+  px(c, 11, 10, '#f4c9d4', 2, 1);
+  if (detail === 'hat') {
+    px(c, 2, 2, PAL.barkDark, 13, 1);
+    px(c, 4, -1 + 1, PAL.bark, 9, 2);
+    px(c, 4, 1, PAL.gold, 9, 1);
+  } else if (detail === 'cap') {
+    px(c, 3, 1, PAL.denim, 10, 3);
+    px(c, 10, 3, PAL.denim, 5, 1);
+  } else if (detail === 'glasses') {
+    px(c, 4, 6, PAL.ink, 4, 1);
+    px(c, 9, 6, PAL.ink, 4, 1);
+    px(c, 4, 6, PAL.ink, 1, 3);
+    px(c, 7, 6, PAL.ink, 1, 3);
+    px(c, 9, 6, PAL.ink, 1, 3);
+    px(c, 12, 6, PAL.ink, 1, 3);
+    px(c, 8, 7, PAL.ink, 1, 1);
+  } else if (detail === 'beard') {
+    px(c, 4, 10, PAL.stoneLight, 9, 3);
+    px(c, 5, 13, PAL.stoneLight, 7, 2);
+    px(c, 7, 11, PAL.ink, 3, 1);
+  } else if (detail === 'moustache') {
+    px(c, 6, 10, PAL.stone, 5, 1);
+    px(c, 5, 11, PAL.stone, 1, 1);
+    px(c, 11, 11, PAL.stone, 1, 1);
+  } else if (detail === 'pipe') {
+    px(c, 10, 11, PAL.barkDark, 3, 1);
+    px(c, 12, 9, PAL.bark, 2, 3);
+  }
+}
+
 export function fountain(c: Ctx, w: number, h: number) {
   const W = w * 16;
   const H = h * 16;
@@ -1082,6 +1193,15 @@ export const ITEM_ART: Record<ItemId, Draw> = {
     px(c, 6, -3, PAL.roof, 4, 1);
     px(c, 5, -2, PAL.roof, 6, 1);
     px(c, 4, -1, PAL.roofLight, 8, 2);
+  },
+  chickenhat: (c) => {
+    // A little hen nesting on your head.
+    ellipse(c, 8, -1, 4, 2, PAL.white);
+    px(c, 10, -4, PAL.white, 3, 3);
+    px(c, 11, -5, PAL.red, 2, 1);
+    px(c, 13, -3, PAL.gold, 1, 1);
+    px(c, 11, -3, PAL.ink, 1, 1);
+    px(c, 4, 1, PAL.hay, 9, 1);
   },
   mushroomcap: (c) => {
     ellipse(c, 8, -1, 6, 2, PAL.roof);

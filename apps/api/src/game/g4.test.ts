@@ -4,7 +4,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK } from '@wedding/schema/avatar';
 import { gameScores, guests, households } from '@wedding/schema/db';
-import { MAP_GNOME_IDS } from '@wedding/schema/game';
+import { CHICKEN_IDS, CHICKEN_MAX_MS, MAP_GNOME_IDS } from '@wedding/schema/game';
 import { SESSION_COOKIE } from '../admin/routes.js';
 import { memoryStore } from '../admin/store.js';
 import { buildApp } from '../app.js';
@@ -160,6 +160,7 @@ describe.skipIf(!TEST_DATABASE_URL)(
       const boards = res.json().boards;
       expect(boards.fishing).toEqual([{ firstName: 'Sam (Fake)', best: 30, look: null }]);
       expect(Object.keys(boards).sort()).toEqual([
+        'chickens',
         'cornhole',
         'dance',
         'fireflies',
@@ -302,6 +303,54 @@ describe.skipIf(!TEST_DATABASE_URL)(
       });
       const g = (await game(a.cookies)).json();
       for (const guest of g.guests) expect(guest.progress.gnomes).toEqual(['gnome-site']);
+    });
+
+    it('chickens: herded ones stay home; the full flock puts its time on the board (lowest first)', async () => {
+      const a = await household(['Sam (Fake)']);
+      const b = await household(['Kim (Fake)']);
+      const herd = (h: typeof a, id: string, ms: number) =>
+        post(`/guest/play/${h.guestIds[0]}/progress`, h.cookies, { event: 'chicken', id, ms });
+
+      expect((await herd(a, 'hen-99', 1000)).statusCode).toBe(400);
+      let r = await herd(a, CHICKEN_IDS[0]!, 30_000);
+      expect(r.json()).toMatchObject({ unlocked: null, progress: { chickens: [CHICKEN_IDS[0]] } });
+      // Again: idempotent, no extra time.
+      await herd(a, CHICKEN_IDS[0]!, 30_000);
+      // Time per chicken is capped (a tab left open doesn't count against you).
+      for (const id of CHICKEN_IDS.slice(1, -1)) await herd(a, id, 24 * 3_600_000);
+      r = await herd(a, CHICKEN_IDS.at(-1)!, 10_000);
+      const expected = Math.round((30_000 + 10 * CHICKEN_MAX_MS + 10_000) / 1000);
+      expect(r.json()).toMatchObject({ unlocked: 'chickenhat' });
+      expect(r.json().progress.best.chickens).toBe(expected);
+      expect(r.json().progress.chickens).toHaveLength(CHICKEN_IDS.length);
+
+      for (const id of CHICKEN_IDS) await herd(b, id, 5_000);
+      const boards = (
+        await app.inject({ method: 'GET', url: '/guest/play/leaderboard', cookies: a.cookies })
+      ).json().boards;
+      expect(boards.chickens.map((x: { firstName: string }) => x.firstName)).toEqual([
+        'Kim (Fake)',
+        'Sam (Fake)',
+      ]);
+    });
+
+    it('ghosts: placeholders until admin sets them; guests get names, details, sayings', async () => {
+      const a = await household(['Sam (Fake)']);
+      expect((await game(a.cookies)).json().ghosts).toHaveLength(2);
+      const ghosts = [
+        { name: 'Spirit A (Fake)', detail: 'beard', sayings: ['One (Fake)', 'Two (Fake)'] },
+        { name: 'Spirit B (Fake)', detail: 'pipe', sayings: ['Three (Fake)'] },
+      ];
+      const put = (payload: object, cookies = admin) =>
+        app.inject({ method: 'PUT', url: '/admin/game/ghosts', headers: w, cookies, payload });
+      expect((await put({ ghosts: [ghosts[0]] })).statusCode).toBe(400);
+      expect(
+        (await put({ ghosts: [{ ...ghosts[0], sayings: Array(6).fill('x') }, ghosts[1]] }))
+          .statusCode,
+      ).toBe(400);
+      expect((await put({ ghosts }, a.cookies)).statusCode).toBe(401);
+      expect((await put({ ghosts })).statusCode).toBe(200);
+      expect((await game(a.cookies)).json().ghosts).toEqual(ghosts);
     });
   },
 );

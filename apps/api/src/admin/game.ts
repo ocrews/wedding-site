@@ -12,9 +12,15 @@ import {
   households,
   triviaQuestions,
 } from '@wedding/schema/db';
-import { FUN_HINT_MAX, GAME_IDS, TRIVIA_MAX, triviaSchema } from '@wedding/schema/game';
+import {
+  FUN_HINT_MAX,
+  GAME_IDS,
+  ghostsSchema,
+  TRIVIA_MAX,
+  triviaSchema,
+} from '@wedding/schema/game';
 import { readBoards } from '../game/play.js';
-import { readCouple, readFunHint, readWeddingMode } from '../game/data.js';
+import { readCouple, readFunHint, readGhosts, readWeddingMode } from '../game/data.js';
 
 /** Admin: the couple's characters + wedding mode (ADR-0009). Behind requireAdmin. */
 const slotParam = z.object({ slot: z.coerce.number().int().min(1).max(2) });
@@ -46,8 +52,33 @@ export function adminGameRoutes(app: FastifyInstance, db: NodePgDatabase): void 
     couple: await readCouple(db),
     weddingMode: await readWeddingMode(db),
     funHint: await readFunHint(db),
+    ghosts: await readGhosts(db),
     pendingMessages: await pendingCount(),
   }));
+
+  /** The two ghosts: names, details and sayings (real names only ever in the database). */
+  app.put('/admin/game/ghosts', pre, async (req, reply) => {
+    const b = z.object({ ghosts: ghostsSchema }).safeParse(req.body);
+    if (!b.success) return bad(reply, b.error);
+    await db.transaction(async (tx) => {
+      await tx
+        .insert(gameSettings)
+        .values({ key: 'ghosts', value: b.data.ghosts })
+        .onConflictDoUpdate({
+          target: gameSettings.key,
+          set: { value: b.data.ghosts, updatedAt: new Date() },
+        });
+      await tx.insert(auditLog).values({
+        actorType: 'admin',
+        actorId: req.admin?.actor ?? '',
+        entity: 'game_settings',
+        entityId: 'ghosts',
+        action: 'update',
+        requestId: req.id,
+      });
+    });
+    return { ghosts: await readGhosts(db) };
+  });
 
   /** Guests' congrats messages for moderation (pending first). */
   app.get('/admin/game/messages', pre, async () => {

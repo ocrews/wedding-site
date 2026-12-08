@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { CharacterCreator, Preview } from '../_game/character-creator';
+import type { Ghost } from '@wedding/schema/game';
 import type { ContentSection, Household } from '../_guest/types';
 import { GameView } from './game-view';
 import type { Couple, Other, Player } from './types';
@@ -22,6 +23,7 @@ export function PlayClient({
   others,
   weddingMode,
   funHint,
+  ghosts,
   household,
 }: {
   mode: 'guest' | 'couple';
@@ -32,6 +34,7 @@ export function PlayClient({
   others: Other[];
   weddingMode: boolean;
   funHint?: string | undefined;
+  ghosts?: Ghost[] | undefined;
   household: Household | null;
 }) {
   const [players, setPlayers] = useState(initialPlayers);
@@ -57,6 +60,7 @@ export function PlayClient({
         others={others}
         weddingMode={weddingMode}
         funHint={funHint}
+        ghosts={ghosts}
         household={household}
         playerId={mode === 'guest' ? p.id : null}
         playerName={p.name}

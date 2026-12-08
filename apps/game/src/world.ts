@@ -8,13 +8,13 @@ import type { SceneGameId } from '@wedding/schema/game';
 export const MAP: readonly string[] = [
   ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,.......................F##',
   ',,,,,,,,==*,,,,,,,,,,,,,,,*==,,,*,,,,,..........~~~~.........F##',
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,TT,,.....TT~~~~~~~~~~...TT.F##',
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,TT,,.....TT~~~~~~~~~~...TT.F##',
-  ',,,,,,,,===,,,,,,,,,,,,,,,,==,*TT,,,,,...TT..~~~~~~~~~~......F##',
-  ',,,,TT,,,==,,,,,,,,,,,,,,,,==,,TT,,,,,...TT..~~~~~~~~~~......F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,.....TT~~~~~~~~~~...TT.F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,CCC.....TT~~~~~~~~~~...TT.F##',
+  ',,,,,,,,===,,,,,,,,,,,,,,,,==,*,,,,CGC...TT..~~~~~~~~~~......F##',
+  ',,,,TT,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,...TT..~~~~~~~~~~......F##',
   ',,,,TT,,,==,,,*,,,,,,,,,,,,==,,,,*,,,,..........~~~~.......TTF##',
-  ',,,,,,,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,.SS..................TTF##',
-  ',*,,,,,,,==,PttttPttttPttttP=,,,,,,,rrrSS.....TT.........TT..F##',
+  ',,,,,,,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,.....................TTF##',
+  ',*,,,,,,,==,PttttPttttPttttP=,,,,,,,rrr.......TT.........TT..F##',
   ',,,,,,,,,==,tttttttttttttttt,,,,,,,,rrr.......TT....TT...TT..F##',
   ',,,,,,,,,==,ttttttKKKKtttttt,,,,,,,,rrr..TT.........TT.......F##',
   ',,,,,,,,,===tttttttttttttttt,,,,,,,,rrr..TT.::::::::::::::::::##',
@@ -79,6 +79,9 @@ export const TILES: Record<string, TileDef> = {
   o: { name: 'fountain', solid: true },
   A: { name: 'arch', solid: true },
   l: { name: 'log-bench', solid: true },
+  C: { name: 'coop', solid: true },
+  /** The coop's gate: chickens go in here; people can't. */
+  G: { name: 'coop-gate', solid: true },
 };
 
 export const TILE = 16;
@@ -99,6 +102,8 @@ export type Topic =
   | 'trivia'
   | 'photo'
   | 'wall'
+  | 'coop'
+  | 'ghost'
   | `play:${MinigameId}`;
 
 /** Minigames played in the world (trivia is a dialog, not a scene). See @wedding/schema/game. */
@@ -110,7 +115,17 @@ export interface Npc {
   x: number;
   y: number;
   topic: Topic;
-  kind: 'person' | 'sign' | 'owl' | 'board' | 'booth' | 'cornhole' | 'jar' | 'bonfire' | 'cork';
+  kind:
+    | 'person'
+    | 'sign'
+    | 'owl'
+    | 'board'
+    | 'booth'
+    | 'cornhole'
+    | 'jar'
+    | 'bonfire'
+    | 'cork'
+    | 'ghost';
 }
 
 export const NPCS: readonly Npc[] = [
@@ -176,6 +191,8 @@ export const NPCS: readonly Npc[] = [
   { id: 'bonfire', name: 'Bonfire', x: 6, y: 17, topic: 'play:smores', kind: 'bonfire' },
   // The photo wall's approved photos, pinned up inside the tent (ADR-0013)
   { id: 'cork', name: 'Photo corkboard', x: 13, y: 10, topic: 'wall', kind: 'cork' },
+  // Chicken roundup: the sign by the coop keeps count
+  { id: 'coop', name: 'Chicken coop', x: 38, y: 4, topic: 'coop', kind: 'sign' },
 ];
 
 /** Things lying around: picked up by walking onto them (not solid). */
@@ -228,6 +245,12 @@ export const COUPLE_SPOTS = {
 } as const;
 
 export const SPAWN = { x: 57, y: 11 };
+
+/** The coop's gate: the one tile chickens walk into to be home. */
+export const COOP_GATE = (() => {
+  const y = MAP.findIndex((r) => r.includes('G'));
+  return { x: MAP[y]!.indexOf('G'), y };
+})();
 
 export function tileAt(x: number, y: number): string | undefined {
   return MAP[y]?.[x];

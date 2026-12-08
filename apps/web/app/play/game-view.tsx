@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AvatarLook } from '@wedding/schema/avatar';
 import {
+  CHICKEN_IDS,
+  formatScore,
   GAMES,
   type GameProgress,
+  type Ghost,
   GNOME_IDS,
   QUEST_IDS,
   type QuestId,
@@ -55,6 +58,7 @@ export function GameView({
   others,
   weddingMode,
   funHint,
+  ghosts = [],
   household,
   playerId,
   playerName,
@@ -71,6 +75,8 @@ export function GameView({
   weddingMode: boolean;
   /** Shown when arriving by "RSVP (the fun way)". */
   funHint?: string | undefined;
+  /** The two ghosts and what they say. */
+  ghosts?: Ghost[] | undefined;
   household: Household | null;
   /** Guest id for saving progress; null for the couple (practice, nothing saved). */
   playerId: string | null;
@@ -105,7 +111,16 @@ export function GameView({
     toast,
     onProgress,
   });
-  const world = useRef({ look, outfit, couple, others, weddingMode, progress });
+  const world = useRef({
+    look,
+    outfit,
+    couple,
+    others,
+    weddingMode,
+    progress,
+    ghosts: ghosts.map(({ name, detail }) => ({ name, detail })),
+  });
+  const ghostsRef = useRef(ghosts);
   const funHintRef = useRef(funHint);
   const ctx = useRef({ greeting, sections });
 
@@ -167,6 +182,44 @@ export function GameView({
       const say = (pages: Page[]) => setDialog({ npc, pages, i: 0 });
 
       if (npc.topic === 'scores') return setOverlay({ kind: 'board' });
+      if (npc.topic === 'ghost') {
+        // Each ghost has a few sayings; you hear the next one each time (remembered per device).
+        const i = Number(npc.id.split('-')[1]);
+        const g = ghostsRef.current[i];
+        if (!g?.sayings.length) return say([{ title: npc.name, lines: ['…'] }]);
+        const key = `wd-ghost-${i}`;
+        let n: number;
+        try {
+          n = Number(localStorage.getItem(key) ?? 0) || 0;
+          localStorage.setItem(key, String((n + 1) % g.sayings.length));
+        } catch {
+          n = Math.floor(Math.random() * g.sayings.length);
+        }
+        return say([{ title: g.name, lines: [g.sayings[n % g.sayings.length]!] }]);
+      }
+      if (npc.topic === 'coop') {
+        const home = p.chickens.length;
+        const total = CHICKEN_IDS.length;
+        return say([
+          {
+            title: LINES.coopTitle,
+            lines:
+              home >= total
+                ? [
+                    LINES.coopDone(
+                      p.best.chickens != null ? formatScore('chickens', p.best.chickens) : '',
+                    ),
+                  ]
+                : [LINES.coopCount(home, total), ...LINES.coopHow],
+            actions: [
+              {
+                label: LINES.scoreboard,
+                run: () => setOverlay({ kind: 'board', start: 'chickens' }),
+              },
+            ],
+          },
+        ]);
+      }
       if (npc.topic === 'photo') return setOverlay({ kind: 'photo' });
       if (npc.topic === 'wall') return setOverlay({ kind: 'cork' });
       if (npc.topic === 'trivia')
@@ -231,6 +284,26 @@ export function GameView({
     [progressRef, setQuest, startMinigame],
   );
 
+  // ------------------------------------------------------------------ chickens
+  const onChicken = useCallback(
+    (e: Parameters<NonNullable<Parameters<GameMod['startGame']>[1]['onChicken']>>[0]) => {
+      if (e.type === 'peck') return toast(TOASTS.peck);
+      const p = progressRef.current;
+      if (p.chickens.includes(e.id)) return;
+      const n = p.chickens.length + 1;
+      toast(n >= CHICKEN_IDS.length ? TOASTS.flockHome : TOASTS.chicken(n, CHICKEN_IDS.length));
+      void event({ event: 'chicken', id: e.id, ms: e.ms }, (q) => ({
+        ...q,
+        chickens: [...q.chickens, e.id],
+      }));
+    },
+    [event, progressRef, toast],
+  );
+  const onChickenRef = useRef(onChicken);
+  useEffect(() => {
+    onChickenRef.current = onChicken;
+  }, [onChicken]);
+
   // ------------------------------------------------------------------ pickups
   const onPickup = useCallback(
     (pk: Pickup) => {
@@ -285,6 +358,7 @@ export function GameView({
           onPickup: (pk) => onPickupRef.current(pk),
           ...world.current,
           startAt: responded ? 'tent' : undefined,
+          onChicken: (e) => onChickenRef.current(e),
         });
         setLoading(false);
         if (fun && funHintRef.current) toast(funHintRef.current, 9000);

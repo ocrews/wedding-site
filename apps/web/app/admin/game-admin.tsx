@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { type AvatarLook, COUPLE_SLOTS } from '@wedding/schema/avatar';
-import { FUN_HINT_MAX } from '@wedding/schema/game';
+import {
+  FUN_HINT_MAX,
+  GHOST_DETAILS,
+  GHOST_SAYINGS_MAX,
+  type Ghost,
+  type GhostDetail,
+} from '@wedding/schema/game';
 import { CharacterCreator, Preview } from '../_game/character-creator';
 import { MessagesAdmin } from './messages-admin';
 import { ScoresAdmin, TriviaAdmin } from './trivia-admin';
@@ -39,6 +45,7 @@ export function GameAdmin() {
     couple: Couple[];
     weddingMode: boolean;
     funHint: string;
+    ghosts: Ghost[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -46,7 +53,7 @@ export function GameAdmin() {
 
   useEffect(() => {
     let alive = true;
-    api<{ couple: Couple[]; weddingMode: boolean; funHint: string }>('/game').then(
+    api<{ couple: Couple[]; weddingMode: boolean; funHint: string; ghosts: Ghost[] }>('/game').then(
       (d) => alive && setData(d),
       (e: unknown) => alive && setError((e as Error).message),
     );
@@ -93,6 +100,19 @@ export function GameAdmin() {
         onSave={async (funHint) => {
           try {
             await api('/game/settings', 'PUT', { funHint });
+            reload();
+          } catch (e) {
+            setError((e as Error).message);
+          }
+        }}
+      />
+      <GhostsAdmin
+        key={JSON.stringify(data.ghosts)}
+        ghosts={data.ghosts}
+        onSave={async (ghosts) => {
+          try {
+            setError(null);
+            await api('/game/ghosts', 'PUT', { ghosts });
             reload();
           } catch (e) {
             setError((e as Error).message);
@@ -260,6 +280,87 @@ function FunHint({ value, onSave }: { value: string; onSave: (v: string) => Prom
           Save
         </button>
       </div>
+    </section>
+  );
+}
+
+/** The two ghosts drifting around the map: name, one detail, and sayings that rotate. */
+function GhostsAdmin({
+  ghosts,
+  onSave,
+}: {
+  ghosts: Ghost[];
+  onSave: (g: Ghost[]) => Promise<void>;
+}) {
+  const pad = (g: Ghost) => ({
+    ...g,
+    sayings: [...g.sayings, ...Array(GHOST_SAYINGS_MAX).fill('')].slice(0, GHOST_SAYINGS_MAX),
+  });
+  const [form, setForm] = useState(() => ghosts.map(pad));
+  const set = (i: number, patch: Partial<Ghost>) =>
+    setForm((f) => f.map((g, j) => (j === i ? { ...g, ...patch } : g)));
+  const clean = form.map((g) => ({
+    ...g,
+    sayings: g.sayings.map((x) => x.trim()).filter(Boolean),
+  }));
+  const valid = clean.every((g) => g.name.trim() && g.sayings.length > 0);
+  return (
+    <section className={`${card} flex flex-col gap-3`}>
+      <div className="font-display text-xl">Ghosts</div>
+      <p className="text-sm text-muted">
+        Two friendly spirits drift around the map. Talk to one and you hear his next saying (each
+        device remembers where it left off).
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {form.map((g, i) => (
+          <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <label className="flex flex-col gap-1 text-sm">
+              Name
+              <input
+                maxLength={40}
+                value={g.name}
+                onChange={(e) => set(i, { name: e.target.value })}
+                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Detail
+              <select
+                value={g.detail}
+                onChange={(e) => set(i, { detail: e.target.value as GhostDetail })}
+                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
+              >
+                {Object.entries(GHOST_DETAILS).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="text-sm">Sayings</span>
+            {g.sayings.map((line, k) => (
+              <input
+                key={k}
+                aria-label={`Saying ${k + 1}`}
+                maxLength={200}
+                value={line}
+                placeholder={k === 0 ? 'Words of wisdom…' : 'Optional'}
+                onChange={(e) =>
+                  set(i, { sayings: g.sayings.map((x, m) => (m === k ? e.target.value : x)) })
+                }
+                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      <button
+        className="self-start rounded-full bg-accent px-4 py-1.5 text-sm text-surface disabled:opacity-30"
+        disabled={!valid}
+        onClick={() => void onSave(clean)}
+      >
+        Save ghosts
+      </button>
     </section>
   );
 }
