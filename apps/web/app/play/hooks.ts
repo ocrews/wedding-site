@@ -9,11 +9,11 @@ import type { GameMod, Handle } from './types';
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const next = useRef(0);
-  const toast = useCallback((text: string | null) => {
+  const toast = useCallback((text: string | null, ms = 4000) => {
     if (!text) return;
     const id = ++next.current;
     setToasts((t) => [...t.slice(-2), { id, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), ms);
   }, []);
   return { toasts, toast };
 }

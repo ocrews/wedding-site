@@ -27,6 +27,7 @@ async function api<T>(path: string, cookie: string): Promise<T | null> {
 interface GameData {
   couple: Couple[];
   weddingMode: boolean;
+  funHint?: string;
 }
 
 export default async function Play({ searchParams }: { searchParams: Promise<{ as?: string }> }) {
@@ -107,6 +108,7 @@ export default async function Play({ searchParams }: { searchParams: Promise<{ a
       couple={game.couple}
       others={game.others}
       weddingMode={game.weddingMode}
+      funHint={game.funHint}
       household={h}
     />
   );

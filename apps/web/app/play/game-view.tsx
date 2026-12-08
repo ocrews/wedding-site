@@ -54,6 +54,7 @@ export function GameView({
   couple,
   others,
   weddingMode,
+  funHint,
   household,
   playerId,
   playerName,
@@ -68,6 +69,8 @@ export function GameView({
   couple: Couple[];
   others: Other[];
   weddingMode: boolean;
+  /** Shown when arriving by "RSVP (the fun way)". */
+  funHint?: string | undefined;
   household: Household | null;
   /** Guest id for saving progress; null for the couple (practice, nothing saved). */
   playerId: string | null;
@@ -103,6 +106,7 @@ export function GameView({
     onProgress,
   });
   const world = useRef({ look, outfit, couple, others, weddingMode, progress });
+  const funHintRef = useRef(funHint);
   const ctx = useRef({ greeting, sections });
 
   const busy = !!(dialog || overlay || rsvpOpen || playing);
@@ -260,10 +264,11 @@ export function GameView({
 
   useEffect(() => {
     let cancelled = false;
-    // "RSVP (the fun way)" from the home page lands here with ?rsvp=1: start beside the DJ,
-    // who opens the RSVP at once.
+    // "RSVP (the fun way)" from the home page lands here with ?rsvp=1: start at the street with a
+    // cryptic hint toward the DJ. Once the household has RSVP'd, every visit starts in the tent.
     const url = new URL(window.location.href);
-    const fun = url.searchParams.get('rsvp') === '1' && !!hhRef.current;
+    const responded = !!hhRef.current?.responded;
+    const fun = url.searchParams.get('rsvp') === '1' && !!hhRef.current && !responded;
     if (url.searchParams.has('rsvp')) {
       url.searchParams.delete('rsvp');
       window.history.replaceState(null, '', url);
@@ -279,10 +284,10 @@ export function GameView({
           onMove: (p) => (pos.current = p),
           onPickup: (pk) => onPickupRef.current(pk),
           ...world.current,
-          startBeside: fun ? 'dj' : undefined,
+          startAt: responded ? 'tent' : undefined,
         });
         setLoading(false);
-        if (fun) setRsvpOpen(true);
+        if (fun && funHintRef.current) toast(funHintRef.current, 9000);
       })
       .catch(() => setFailed(true));
     return () => {
@@ -291,7 +296,7 @@ export function GameView({
       handle.current = null;
       mod.current?.chip.setEnabled(false);
     };
-  }, []);
+  }, [toast]);
 
   const setDir = useCallback((dx: number, dy: number) => {
     controls.current.dx = dx;
