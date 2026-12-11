@@ -7,6 +7,8 @@ export interface KvStore {
   /** Atomically read and delete (one-time values such as OAuth state). */
   take(key: string): Promise<string | null>;
   del(key: string): Promise<void>;
+  /** Add one and return the new count; the TTL starts with the first increment. */
+  incr(key: string, ttlSeconds: number): Promise<number>;
 }
 
 export function redisStore(redis: Redis): KvStore {
@@ -18,6 +20,10 @@ export function redisStore(redis: Redis): KvStore {
     take: (key) => redis.getdel(key),
     async del(key) {
       await redis.del(key);
+    },
+    async incr(key, ttl) {
+      const r = await redis.multi().incr(key).expire(key, ttl, 'NX').exec();
+      return Number(r?.[0]?.[1] ?? 0);
     },
   };
 }
@@ -45,6 +51,13 @@ export function memoryStore(now: () => number = Date.now): KvStore {
     },
     async del(key) {
       m.delete(key);
+    },
+    async incr(key, ttl) {
+      const cur = live(key);
+      const n = (cur ? Number(cur) : 0) + 1;
+      const exp = cur ? m.get(key)!.exp : now() + ttl * 1000;
+      m.set(key, { v: String(n), exp });
+      return n;
     },
   };
 }

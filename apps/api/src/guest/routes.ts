@@ -25,6 +25,13 @@ import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
 import { photoGuestRoutes } from '../photos/routes.js';
 import { storyGuestRoutes } from '../story/routes.js';
 import type { PhotoStorage } from '../photos/storage.js';
+import {
+  clientIp,
+  clientKey,
+  loginGuard,
+  type TurnstileConfig,
+  type TurnstileVerify,
+} from './login-guard.js';
 
 /**
  * Guest side (ADR-0007): a household code → an opaque session in `__Host-hh`, then the RSVP.
@@ -39,6 +46,9 @@ export interface GuestDeps {
   /** Sessions last until this moment (the day after the wedding), capped at 400 days. */
   sessionUntil: Date;
   rateLimitRedis?: Redis;
+  /** Cloudflare Turnstile for code sign-in (ADR-0016); unset = off. */
+  turnstile?: TurnstileConfig | undefined;
+  turnstileVerify?: TurnstileVerify;
   now?: () => Date;
   /** Photo storage (ADR-0013); the photo wall is off without it. */
   photos?: PhotoStorage;
@@ -73,7 +83,11 @@ const email = z
 const optional = <T extends z.ZodType>(s: T) =>
   z.union([s, z.literal('').transform(() => null), z.null()]).optional();
 
-const loginBody = z.object({ code: z.string().max(64) });
+const loginBody = z.object({
+  code: z.string().max(64),
+  /** A Turnstile token, when the sign-in asked for one. */
+  turnstile: z.string().max(4096).optional(),
+});
 const rsvpBody = z.object({
   idempotencyKey: z.uuid(),
   version: z.number().int().positive(),
@@ -226,6 +240,7 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
       }
     };
 
+  const guard = loginGuard(store, deps.turnstile, deps.turnstileVerify);
   // Code entry: strict per-IP limit. CF-Connecting-IP is the real client behind the tunnel.
   void app.register(async (scope) => {
     await scope.register(rateLimit, {
@@ -233,10 +248,7 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
       timeWindow: '15 minutes',
       nameSpace: 'hh:rl:',
       ...(deps.rateLimitRedis ? { redis: deps.rateLimitRedis } : {}),
-      keyGenerator: (req) => {
-        const h = req.headers['cf-connecting-ip'];
-        return sha256((typeof h === 'string' && h.length <= 64 ? h : req.ip) || 'unknown');
-      },
+      keyGenerator: (req) => clientKey(clientIp(req)),
       errorResponseBuilder: (_req, ctx) => ({
         statusCode: ctx.statusCode,
         error: 'too_many_requests',
@@ -249,6 +261,8 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
       handle(async (req, reply) => {
         if (!sameOrigin(req)) throw new HttpError(403, { error: 'forbidden' });
         const parsed = loginBody.safeParse(req.body);
+        const gate = await guard.check(req, parsed.success ? parsed.data.turnstile : undefined);
+        if (!gate.ok) throw new HttpError(gate.status, gate.body);
         const code = parsed.success ? normalizeCode(parsed.data.code) : '';
         // Always compute a digest and query, so timing doesn't reveal malformed vs unknown codes.
         const digest = codes.digest(code.length >= 6 ? code : 'INVALID');
@@ -257,12 +271,14 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
           .from(households)
           .where(eq(households.codeDigest, digest));
         if (!h || h.status !== 'active' || code.length < 6) {
+          await guard.failed(req);
           req.log.info('guest login: unknown code');
           throw new HttpError(401, {
             error: 'unknown_code',
             message: 'That code didn’t work. Check the slip and try again.',
           });
         }
+        await guard.succeeded(req);
         const t = randomBytes(32).toString('base64url');
         const ttl = sessionTtl();
         const s: GuestSession = { householdId: h.id, digest: digest.toString('hex') };

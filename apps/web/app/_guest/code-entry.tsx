@@ -3,30 +3,70 @@
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        el: HTMLElement,
+        o: { sitekey: string; callback: (token: string) => void; 'error-callback'?: () => void },
+      ) => string;
+      remove: (id: string) => void;
+    };
+  }
+}
+
+/** Cloudflare Turnstile, loaded only when the API asks for it (ADR-0016). */
+function loadTurnstile(): Promise<void> {
+  if (window.turnstile) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('turnstile'));
+    document.head.appendChild(s);
+  });
+}
+
 // Code sign-in. A scanned slip opens /#code=…: the fragment never reaches any server, so we read
-// it here, strip it from the address bar, and post it once.
+// it here, strip it from the address bar, and post it once. After a couple of wrong codes the API
+// may ask for a quick human check (Turnstile); the code is sent again with its token.
 export function CodeEntry() {
   const router = useRouter();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const tried = useRef(false);
+  const [challenge, setChallenge] = useState<{ siteKey: string; code: string } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   const submit = useCallback(
-    async (value: string) => {
+    async (value: string, turnstile?: string) => {
       setBusy(true);
       setError(null);
       try {
         const res = await fetch('/api/guest/login', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ code: value }),
+          body: JSON.stringify(turnstile ? { code: value, turnstile } : { code: value }),
         });
         if (res.ok) {
           router.refresh();
           return;
         }
-        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        const body = (await res.json().catch(() => ({}))) as {
+          message?: string;
+          error?: string;
+          siteKey?: string;
+        };
+        if (
+          (body.error === 'challenge_required' || body.error === 'challenge_failed') &&
+          body.siteKey
+        ) {
+          setChallenge({ siteKey: body.siteKey, code: value });
+          setError(body.message ?? null);
+          return;
+        }
         setError(body.message ?? 'Something went wrong. Try again in a minute.');
       } catch {
         setError('Can’t reach the site right now. Check your connection and try again.');
@@ -51,6 +91,31 @@ export function CodeEntry() {
     }, 0);
     return () => clearTimeout(t);
   }, [submit]);
+
+  // Show the check; when it passes, send the code again with its token.
+  useEffect(() => {
+    if (!challenge || !box.current) return;
+    let id: string | null = null;
+    let live = true;
+    loadTurnstile().then(
+      () => {
+        if (!live || !box.current || !window.turnstile) return;
+        id = window.turnstile.render(box.current, {
+          sitekey: challenge.siteKey,
+          callback: (token) => {
+            setChallenge(null);
+            void submit(challenge.code, token);
+          },
+          'error-callback': () => setError('That check didn’t load. Refresh and try again.'),
+        });
+      },
+      () => setError('That check didn’t load. Check your connection and try again.'),
+    );
+    return () => {
+      live = false;
+      if (id && window.turnstile) window.turnstile.remove(id);
+    };
+  }, [challenge, submit]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -81,6 +146,7 @@ export function CodeEntry() {
       >
         {busy ? 'Opening…' : 'Come in'}
       </button>
+      {challenge && <div ref={box} className="min-h-16" />}
       <p role="alert" aria-live="polite" className="min-h-6 text-sm text-rave">
         {error}
       </p>
