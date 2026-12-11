@@ -17,11 +17,20 @@ import { Modal } from './modal';
 
 // backpack
 
+const SNACK_ICON: Record<string, string> = {
+  fish: '🐟 Fish',
+  carrot: '🥕 Carrot',
+  cupcake: '🧁 Cupcake',
+};
+
 export function Backpack({
   progress,
+  snacks = [],
   onClose,
 }: {
   progress: GameProgress | null;
+  /** Snacks picked up for the cat (they stay in the bag). */
+  snacks?: readonly string[];
   onClose: () => void;
 }) {
   if (!progress)
@@ -78,11 +87,14 @@ export function Backpack({
           </li>
         ))}
       </ul>
-      {(progress.quests.cheese ?? 0) >= 1 && (progress.quests.cheese ?? 0) < 3 && (
+      {(snacks.length > 0 || progress.quests.cheese === 2) && (
         <>
-          <h3 className="mt-4 text-xs uppercase tracking-widest text-muted">Carrying</h3>
+          <h3 className="mt-4 text-xs uppercase tracking-widest text-muted">In your bag</h3>
           <p className="mt-1 text-sm">
-            🐟 Fish · 🥕 Carrot · 🧁 Cupcake{progress.quests.cheese === 2 ? ' · 🧀 Cheese' : ''}
+            {[
+              ...snacks.map((f) => SNACK_ICON[f] ?? f),
+              ...(progress.quests.cheese === 2 ? ['🧀 Cheese'] : []),
+            ].join(' · ')}
           </p>
         </>
       )}

@@ -26,7 +26,15 @@ import { PhotoBooth } from './overlays/photo-booth';
 import { Leaderboard, MinigameResult, type ScoreResult } from './overlays/scoreboard';
 import { Trivia } from './overlays/trivia';
 import { RsvpChat } from './rsvp-chat';
-import { CAT_SNACKS, LINES, PITCH, QUEST_ACCEPT, QUEST_LINES, TOASTS } from './script';
+import {
+  CAT_SNACKS,
+  type CatSnack,
+  LINES,
+  PITCH,
+  QUEST_ACCEPT,
+  QUEST_LINES,
+  TOASTS,
+} from './script';
 import { TopBar } from './top-bar';
 import { MinigameButtons, TouchControls } from './touch';
 import {
@@ -115,6 +123,17 @@ export function GameView({
     toast,
     onProgress,
   });
+  // Snacks picked up for the cat stay in the bag (remembered on this device).
+  const snackKey = `wd-snacks-${playerId ?? 'couple'}`;
+  const [snacks, setSnacks] = useState<CatSnack[]>(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(snackKey) ?? '[]') as unknown;
+      return Array.isArray(v) ? CAT_SNACKS.filter((f) => v.includes(f)) : [];
+    } catch {
+      return [];
+    }
+  });
+  const snacksRef = useRef(snacks);
   const world = useRef({
     look,
     outfit,
@@ -124,6 +143,7 @@ export function GameView({
     progress,
     ghosts: ghosts.map(({ name, look }) => ({ name, look })),
     petNames: { dog: pets.dog.name, cat: pets.cat.name },
+    snacks,
   });
   const ghostsRef = useRef(ghosts);
   const petsRef = useRef(pets);
@@ -271,7 +291,7 @@ export function GameView({
           // You start with a few snacks for him. He only eats cheese, and he'll let you know.
           questPages.push({
             lines: [looking],
-            actions: CAT_SNACKS.map((food) => ({
+            actions: snacksRef.current.map((food) => ({
               label: LINES.offer(food),
               run: () =>
                 setTimeout(() => say([{ title: npc.name, lines: [LINES.catRefuses(food)] }]), 0),
@@ -347,6 +367,18 @@ export function GameView({
         handle.current?.trip();
         toast(TOASTS.mushroom);
         void event({ event: 'mushroom' }, (q) => q);
+      } else if (pk.kind === 'fish' || pk.kind === 'carrot' || pk.kind === 'cupcake') {
+        const food = pk.kind;
+        if (snacksRef.current.includes(food)) return;
+        const next = [...snacksRef.current, food];
+        snacksRef.current = next;
+        setSnacks(next);
+        try {
+          window.localStorage.setItem(snackKey, JSON.stringify(next));
+        } catch {
+          // Private mode: the bag empties next visit; nothing breaks.
+        }
+        toast(TOASTS.snack(food));
       } else {
         const quest = pk.kind as QuestId;
         if ((p.quests[quest] ?? 0) !== 1) return;
@@ -354,7 +386,7 @@ export function GameView({
         void setQuest(quest, 2);
       }
     },
-    [event, progressRef, setQuest, toast],
+    [event, progressRef, setQuest, snackKey, toast],
   );
 
   // ------------------------------------------------------------------ game engine
@@ -473,7 +505,7 @@ export function GameView({
         <Leaderboard onClose={closeOverlay} {...(overlay.start ? { start: overlay.start } : {})} />
       )}
       {overlay?.kind === 'backpack' && (
-        <Backpack progress={playerId ? progress : null} onClose={closeOverlay} />
+        <Backpack progress={playerId ? progress : null} snacks={snacks} onClose={closeOverlay} />
       )}
       {overlay?.kind === 'photo' && (
         <PhotoBooth

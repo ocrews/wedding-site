@@ -1392,7 +1392,10 @@ export function mushroom(c: Ctx) {
   outline(c);
 }
 
-export function questItem(c: Ctx, kind: 'lantern' | 'record' | 'apple' | 'bone' | 'cheese') {
+export function questItem(
+  c: Ctx,
+  kind: 'lantern' | 'record' | 'apple' | 'bone' | 'cheese' | 'fish' | 'carrot' | 'cupcake',
+) {
   if (kind === 'bone') {
     px(c, 4, 7, PAL.white, 8, 2);
     ellipse(c, 4, 6, 1, 1, PAL.white);
@@ -1407,6 +1410,23 @@ export function questItem(c: Ctx, kind: 'lantern' | 'record' | 'apple' | 'bone' 
     px(c, 6, 9, PAL.gold, 1, 1);
     px(c, 10, 8, PAL.gold, 1, 1);
     px(c, 8, 10, PAL.gold, 1, 1);
+  } else if (kind === 'fish') {
+    ellipse(c, 7, 8, 4, 2, PAL.stone);
+    px(c, 11, 6, PAL.stone, 2, 5);
+    px(c, 4, 7, PAL.ink);
+    px(c, 6, 9, PAL.stoneLight, 4, 1);
+  } else if (kind === 'carrot') {
+    for (let i = 0; i < 7; i++) px(c, 5 + i, 6 + i, PAL.khaki, 2, 2);
+    px(c, 5, 6, '#e07a2e', 3, 3);
+    for (let i = 0; i < 6; i++) px(c, 6 + i, 7 + i, '#e07a2e', 2, 2);
+    px(c, 3, 3, PAL.leaf, 2, 3);
+    px(c, 5, 3, PAL.leafLight, 1, 3);
+  } else if (kind === 'cupcake') {
+    px(c, 5, 9, PAL.plank, 6, 4);
+    px(c, 6, 9, PAL.bark, 1, 4);
+    px(c, 9, 9, PAL.bark, 1, 4);
+    ellipse(c, 8, 7, 4, 2, PAL.pink);
+    px(c, 7, 4, PAL.red, 2, 2);
   } else if (kind === 'lantern') {
     px(c, 7, 3, PAL.ink, 2, 1);
     px(c, 5, 4, PAL.ink, 6, 1);

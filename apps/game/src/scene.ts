@@ -17,6 +17,7 @@ import {
   type Pickup,
   QUEST_ITEMS,
   type QuestKind,
+  DECOYS,
   PETS,
   type PetKind,
   scatter,
@@ -91,6 +92,8 @@ export interface SceneHooks {
   /** Start in the tent instead of at the street (households that have RSVP'd). */
   startAt?: 'tent' | undefined;
   ghosts?: GhostCharacter[] | undefined;
+  /** Snacks for the cat already in the bag (remembered by the page). */
+  snacks?: readonly string[] | undefined;
   /** The pets' display names (set in admin). */
   petNames?: Partial<Record<PetKind, string>> | undefined;
   onChicken?: ((e: ChickenEvent) => void) | undefined;
@@ -251,6 +254,8 @@ export class WorldScene extends Phaser.Scene {
   private ghosts: LiveGhost[] = [];
   private ghostTalker: Talker | null = null;
   private reduced = false;
+  /** Snacks picked up for the cat: in the bag for good (the page remembers them). */
+  private snacks = new Set<string>();
   private pets: LivePet[] = [];
 
   constructor() {
@@ -260,6 +265,7 @@ export class WorldScene extends Phaser.Scene {
   init(data: SceneHooks) {
     this.hooks = data;
     if (data.progress) this.progress = data.progress;
+    this.snacks = new Set(data.snacks ?? []);
     this.reduced =
       typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (data.startAt === 'tent') {
@@ -500,7 +506,7 @@ export class WorldScene extends Phaser.Scene {
     this.canvasTexture('pk-mushroom', TILE, TILE, art.mushroom);
     for (const k of ['lantern', 'record', 'apple', 'bone', 'cheese'] as const)
       this.canvasTexture(`pk-${k}`, TILE, TILE, (c) => art.questItem(c, k));
-    for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM]) {
+    for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM, ...DECOYS]) {
       const img = this.add
         .image(p.x * TILE, p.y * TILE, `pk-${p.kind}`)
         .setOrigin(0)
@@ -926,6 +932,8 @@ export class WorldScene extends Phaser.Scene {
     for (const { p, img } of this.pickups.values()) {
       let show = true;
       if (p.kind === 'gnome') show = !this.progress.gnomes.includes(p.id);
+      else if (DECOYS.some((d) => d.id === p.id))
+        show = this.progress.quests.cheese === 1 && !this.snacks.has(p.id);
       else if (p.kind !== 'mushroom') show = this.progress.quests[p.kind as QuestKind] === 1;
       img.setVisible(show);
     }
@@ -946,6 +954,7 @@ export class WorldScene extends Phaser.Scene {
   private checkPickup() {
     for (const { p, img } of this.pickups.values()) {
       if (!img.visible || p.x !== this.pos.x || p.y !== this.pos.y) continue;
+      if (DECOYS.some((d) => d.id === p.id)) this.snacks.add(p.id);
       if (p.kind !== 'mushroom') img.setVisible(false);
       chip.sfx('pickup');
       this.tweens.add({ targets: this.player, y: this.player.y - 3, duration: 90, yoyo: true });

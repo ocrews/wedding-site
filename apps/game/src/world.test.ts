@@ -9,6 +9,7 @@ import {
   NPCS,
   PICKUPS,
   QUEST_ITEMS,
+  DECOYS,
   PETS,
   SPAWN,
   tentStart,
@@ -161,7 +162,7 @@ describe('world map', () => {
   it('pets live on reachable ground near the barns; their quest foods are reachable too', () => {
     const r = reachable();
     for (const p of PETS) expect(r.has(`${p.home.x},${p.home.y}`), p.id).toBe(true);
-    for (const d of [QUEST_ITEMS.bone, QUEST_ITEMS.cheese]) {
+    for (const d of [...DECOYS, QUEST_ITEMS.bone, QUEST_ITEMS.cheese]) {
       expect(r.has(`${d.x},${d.y}`), d.id).toBe(true);
       expect(
         PICKUPS.filter((o) => o.x === d.x && o.y === d.y),

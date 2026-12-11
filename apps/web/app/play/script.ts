@@ -44,13 +44,13 @@ export const QUEST_LINES: Record<
   ],
   cheese: [
     '*stares at you, then at his empty bowl* He wants a snack. Not just any snack. You’ll know it when you see it.',
-    '*flicks his tail* He’s waiting. You’ve got a few snacks in your bag… or maybe the right one is still out east.',
+    '*flicks his tail* He’s waiting. There are snacks lying around… only one of them will do.',
     '*finally purrs* Cheese. Of course it was cheese. He grants you these, his highest honour.',
     '*slow blink of approval*',
   ],
 };
 export const QUEST_ACCEPT = 'I’ll find it!';
-/** Snacks you carry for the cat from the start of his quest. He refuses them all. */
+/** Snacks lying around for the cat's quest. Picked up, they stay in your bag; he refuses them all. */
 export const CAT_SNACKS = ['fish', 'carrot', 'cupcake'] as const;
 export type CatSnack = (typeof CAT_SNACKS)[number];
 /** How quest givers are called in hints ("Take it to …"). */
@@ -108,6 +108,7 @@ export const TOASTS = {
     `Got the ${QUESTS[q].item.toLowerCase()}! Take it to ${GIVER_NAME[q]}.`,
   unlocked: (id: UnlockId) => `🎁 Unlocked: ${UNLOCKS[id].name}! Wear it from “Change look”.`,
   scoreFailed: 'That score didn’t save.',
+  snack: (food: string) => `Put the ${food} in your bag. Maybe the cat wants it?`,
   chicken: (n: number, total: number) => `🐔 Into the coop! (${n}/${total})`,
   flockHome: '🐔 The whole flock is home!',
   peck: '🐓 Bawk! The rooster pecks back.',
