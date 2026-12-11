@@ -17,6 +17,9 @@ const icon =
   'flex h-10 w-10 items-center justify-center rounded-full bg-surface/90 text-lg active:bg-accent';
 
 /** Back / switch / report on the left; emotes, backpack and sound on the right. */
+const dropFocus = (e: React.PointerEvent) =>
+  (e.target as HTMLElement).closest<HTMLElement>('button, a')?.blur();
+
 export function TopBar({
   onExit,
   report,
@@ -36,7 +39,9 @@ export function TopBar({
   const [emotes, setEmotes] = useState(false);
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3">
-      <span className="pointer-events-auto flex flex-wrap gap-2">
+      {/* Tapped buttons give up focus, so Space/Enter (talk, play) can't re-press them —
+          that's what kept switching the music off. Keyboard users keep focus as usual. */}
+      <span className="pointer-events-auto flex flex-wrap gap-2" onPointerUp={dropFocus}>
         <Link href="/" className={pill}>
           ← <span className="hidden sm:inline">Back to </span>site
         </Link>
@@ -47,7 +52,7 @@ export function TopBar({
         )}
         {report && <ReportProblem defaultCategory="game" extraContext={report} />}
       </span>
-      <span className="pointer-events-auto relative flex gap-2">
+      <span className="pointer-events-auto relative flex gap-2" onPointerUp={dropFocus}>
         <button aria-label="Emotes" className={icon} onClick={() => setEmotes((e) => !e)}>
           😀
         </button>

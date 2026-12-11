@@ -933,7 +933,7 @@ export class WorldScene extends Phaser.Scene {
       let show = true;
       if (p.kind === 'gnome') show = !this.progress.gnomes.includes(p.id);
       else if (DECOYS.some((d) => d.id === p.id))
-        show = this.progress.quests.cheese === 1 && !this.snacks.has(p.id);
+        show = !this.snacks.has(p.id); // lying around from the start
       else if (p.kind !== 'mushroom') show = this.progress.quests[p.kind as QuestKind] === 1;
       img.setVisible(show);
     }

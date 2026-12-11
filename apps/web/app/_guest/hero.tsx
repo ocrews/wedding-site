@@ -1,4 +1,5 @@
 import { Countdown } from './countdown';
+import { PortalLink } from './portal-link';
 import { Clothesline } from './photos/clothesline';
 import { TentScene } from './tent-scene';
 import type { Household, SiteSettings } from './types';
@@ -71,12 +72,12 @@ export function Hero({
         >
           {s.cta}
         </a>
-        <a
+        <PortalLink
           href={household.responded ? '/play' : '/play?rsvp=1'}
           className="flex flex-1 items-center justify-center whitespace-nowrap rounded-full border-2 border-accent px-6 py-4 text-lg font-bold text-accent transition hover:bg-accent/10"
         >
           {household.responded ? '🎮 Play' : '🎮 RSVP (the fun way)'}
-        </a>
+        </PortalLink>
       </div>
     </header>
   );

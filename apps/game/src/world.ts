@@ -243,8 +243,8 @@ export const QUEST_ITEMS: Readonly<Record<QuestKind, Pickup>> = {
 };
 
 /**
- * Foods the cat turns his nose up at (he only eats cheese). They lie around while his quest is
- * on; picked up, they go in your bag and stay there (he refuses them, you keep them).
+ * Foods the cat turns his nose up at (he only eats cheese). They lie around from the start;
+ * picked up, they go in your bag and stay there (he refuses them, you keep them).
  */
 export const DECOYS: readonly Pickup[] = [
   { id: 'fish', kind: 'fish', x: 57, y: 1 },

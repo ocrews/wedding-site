@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { PortalLink } from './portal-link';
 import { useEffect, useState } from 'react';
 import { card } from './sections';
 
@@ -50,12 +50,12 @@ export function Wall() {
           ))}
         </ul>
       )}
-      <Link
+      <PortalLink
         href="/play"
         className="self-center rounded-full border border-accent px-5 py-2.5 text-sm transition hover:bg-accent hover:text-on-accent"
       >
         Leave a message in the game ▶
-      </Link>
+      </PortalLink>
     </div>
   );
 }
