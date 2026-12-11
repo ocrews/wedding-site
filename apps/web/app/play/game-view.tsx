@@ -26,7 +26,7 @@ import { PhotoBooth } from './overlays/photo-booth';
 import { Leaderboard, MinigameResult, type ScoreResult } from './overlays/scoreboard';
 import { Trivia } from './overlays/trivia';
 import { RsvpChat } from './rsvp-chat';
-import { LINES, PITCH, QUEST_ACCEPT, QUEST_LINES, TOASTS } from './script';
+import { CAT_SNACKS, LINES, PITCH, QUEST_ACCEPT, QUEST_LINES, TOASTS } from './script';
 import { TopBar } from './top-bar';
 import { MinigameButtons, TouchControls } from './touch';
 import {
@@ -258,12 +258,6 @@ export function GameView({
       // Quest givers: the quest comes first, then their usual chat.
       const quest = questOf(npc.id);
       const questPages: Page[] = [];
-      // The cat only eats cheese: anything else you bring him goes straight back.
-      const offered = npc.id === 'pet-cat' ? handle.current?.carried() : null;
-      if (offered && (p.quests.cheese ?? 0) === 1) {
-        handle.current?.dropCarried();
-        return say([{ title: npc.name, lines: [LINES.catRefuses(offered)] }]);
-      }
       if (quest) {
         const step = p.quests[quest] ?? 0;
         const [offer, looking, thanks] = QUEST_LINES[quest];
@@ -272,6 +266,16 @@ export function GameView({
             title: QUESTS[quest].name,
             lines: [offer],
             actions: [{ label: QUEST_ACCEPT, run: () => void setQuest(quest, 1), keepOpen: true }],
+          });
+        else if (step === 1 && quest === 'cheese')
+          // You start with a few snacks for him. He only eats cheese, and he'll let you know.
+          questPages.push({
+            lines: [looking],
+            actions: CAT_SNACKS.map((food) => ({
+              label: LINES.offer(food),
+              run: () =>
+                setTimeout(() => say([{ title: npc.name, lines: [LINES.catRefuses(food)] }]), 0),
+            })),
           });
         else if (step === 1) questPages.push({ lines: [looking] });
         else if (step === 2) {
@@ -343,8 +347,6 @@ export function GameView({
         handle.current?.trip();
         toast(TOASTS.mushroom);
         void event({ event: 'mushroom' }, (q) => q);
-      } else if (pk.kind === 'fish' || pk.kind === 'carrot' || pk.kind === 'cupcake') {
-        toast(TOASTS.food(pk.kind));
       } else {
         const quest = pk.kind as QuestId;
         if ((p.quests[quest] ?? 0) !== 1) return;

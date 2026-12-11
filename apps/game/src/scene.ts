@@ -17,7 +17,6 @@ import {
   type Pickup,
   QUEST_ITEMS,
   type QuestKind,
-  DECOYS,
   PETS,
   type PetKind,
   scatter,
@@ -252,7 +251,6 @@ export class WorldScene extends Phaser.Scene {
   private ghosts: LiveGhost[] = [];
   private ghostTalker: Talker | null = null;
   private reduced = false;
-  private carrying: string | null = null;
   private pets: LivePet[] = [];
 
   constructor() {
@@ -500,18 +498,9 @@ export class WorldScene extends Phaser.Scene {
     // --- pickups: gnomes, quest items, the mushroom (walk onto them)
     this.canvasTexture('pk-gnome', TILE, TILE, art.gnome);
     this.canvasTexture('pk-mushroom', TILE, TILE, art.mushroom);
-    for (const k of [
-      'lantern',
-      'record',
-      'apple',
-      'bone',
-      'cheese',
-      'fish',
-      'carrot',
-      'cupcake',
-    ] as const)
+    for (const k of ['lantern', 'record', 'apple', 'bone', 'cheese'] as const)
       this.canvasTexture(`pk-${k}`, TILE, TILE, (c) => art.questItem(c, k));
-    for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM, ...DECOYS]) {
+    for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM]) {
       const img = this.add
         .image(p.x * TILE, p.y * TILE, `pk-${p.kind}`)
         .setOrigin(0)
@@ -937,22 +926,9 @@ export class WorldScene extends Phaser.Scene {
     for (const { p, img } of this.pickups.values()) {
       let show = true;
       if (p.kind === 'gnome') show = !this.progress.gnomes.includes(p.id);
-      else if (DECOYS.some((d) => d.id === p.id))
-        show = this.progress.quests.cheese === 1 && this.carrying !== p.id;
       else if (p.kind !== 'mushroom') show = this.progress.quests[p.kind as QuestKind] === 1;
       img.setVisible(show);
     }
-  }
-
-  /** The food the player is carrying for the cat (not the cheese), if any. */
-  carried() {
-    return this.carrying;
-  }
-
-  /** The cat refused it: it goes back where it was found. */
-  dropCarried() {
-    this.carrying = null;
-    this.refreshPickups();
   }
 
   setProgress(p: WorldProgress) {
@@ -970,11 +946,6 @@ export class WorldScene extends Phaser.Scene {
   private checkPickup() {
     for (const { p, img } of this.pickups.values()) {
       if (!img.visible || p.x !== this.pos.x || p.y !== this.pos.y) continue;
-      if (DECOYS.some((d) => d.id === p.id)) {
-        // One food at a time: whatever you were carrying goes back where you found it.
-        this.carrying = p.id;
-        this.refreshPickups();
-      }
       if (p.kind !== 'mushroom') img.setVisible(false);
       chip.sfx('pickup');
       this.tweens.add({ targets: this.player, y: this.player.y - 3, duration: 90, yoyo: true });

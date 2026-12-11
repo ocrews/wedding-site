@@ -198,17 +198,7 @@ export const NPCS: readonly Npc[] = [
 ];
 
 /** Things lying around: picked up by walking onto them (not solid). */
-export type PickupKind =
-  | 'gnome'
-  | 'mushroom'
-  | 'lantern'
-  | 'record'
-  | 'apple'
-  | 'bone'
-  | 'cheese'
-  | 'fish'
-  | 'carrot'
-  | 'cupcake';
+export type PickupKind = 'gnome' | 'mushroom' | 'lantern' | 'record' | 'apple' | 'bone' | 'cheese';
 export interface Pickup {
   id: string;
   kind: PickupKind;
@@ -242,16 +232,6 @@ export const QUEST_ITEMS: Readonly<Record<QuestKind, Pickup>> = {
   cheese: { id: 'cheese', kind: 'cheese', x: 46, y: 30 },
 };
 
-/**
- * Foods the cat turns his nose up at (he only eats cheese). They lie around while his quest is
- * on; you carry one food at a time, and a refused one goes back where you found it.
- */
-export const DECOYS: readonly Pickup[] = [
-  { id: 'fish', kind: 'fish', x: 57, y: 1 },
-  { id: 'carrot', kind: 'carrot', x: 10, y: 8 },
-  { id: 'cupcake', kind: 'cupcake', x: 24, y: 24 },
-];
-
 /** The couple's pets: where each one hangs out near the barns. */
 export const PETS = [
   { id: 'pet-dog', kind: 'dog', home: { x: 44, y: 9 } },
@@ -262,12 +242,7 @@ export type PetKind = (typeof PETS)[number]['kind'];
 /** The mushroom. Eat it and see. */
 export const MUSHROOM: Pickup = { id: 'mushroom', kind: 'mushroom', x: 1, y: 40 };
 
-export const PICKUPS: readonly Pickup[] = [
-  ...GNOMES,
-  ...Object.values(QUEST_ITEMS),
-  MUSHROOM,
-  ...DECOYS,
-];
+export const PICKUPS: readonly Pickup[] = [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM];
 
 /** Where the couple stands: greeting at the tent, or under the arch in wedding mode. */
 export const COUPLE_SPOTS = {

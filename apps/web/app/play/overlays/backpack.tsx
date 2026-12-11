@@ -78,6 +78,14 @@ export function Backpack({
           </li>
         ))}
       </ul>
+      {(progress.quests.cheese ?? 0) >= 1 && (progress.quests.cheese ?? 0) < 3 && (
+        <>
+          <h3 className="mt-4 text-xs uppercase tracking-widest text-muted">Carrying</h3>
+          <p className="mt-1 text-sm">
+            🐟 Fish · 🥕 Carrot · 🧁 Cupcake{progress.quests.cheese === 2 ? ' · 🧀 Cheese' : ''}
+          </p>
+        </>
+      )}
       <h3 className="mt-4 text-xs uppercase tracking-widest text-muted">Badges</h3>
       <ul className="mt-1 flex flex-col gap-1 text-sm">
         {BADGE_IDS.map((b) => (

@@ -76,10 +76,6 @@ export interface GameHandle {
   /** Forward a press/release of one of those buttons to the running minigame. */
   button(id: MinigameId, button: string, down: boolean): void;
   setProgress(p: WorldProgress): void;
-  /** The food carried for the cat (a decoy id), if any. */
-  carried(): string | null;
-  /** The cat refused it: put it back where it was found. */
-  dropCarried(): void;
   emote(kind: Emote): void;
   /** The mushroom: colours drift slowly for about a minute (gentler with reduced motion). */
   trip(): void;
@@ -134,8 +130,6 @@ export function startGame(parent: HTMLElement, opts: GameOptions): GameHandle {
     buttons: (id) => (game.scene.getScene(sceneKey(id)) as Minigame).buttons(),
     button: (id, b, down) => (game.scene.getScene(sceneKey(id)) as Minigame).button(b, down),
     setProgress: (p) => world().setProgress(p),
-    carried: () => world().carried(),
-    dropCarried: () => world().dropCarried(),
     emote: (kind) => world().emote(kind),
     trip() {
       chip.sfx('unlock');
