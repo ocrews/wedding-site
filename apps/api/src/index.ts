@@ -134,6 +134,10 @@ const app = buildApp(
         : new Date(Date.now() + 180 * 24 * 3600 * 1000),
       rateLimitRedis: redis,
       photos: photoStore,
+      turnstile:
+        env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
+          ? { siteKey: env.TURNSTILE_SITE_KEY, secretKey: env.TURNSTILE_SECRET_KEY }
+          : undefined,
     },
   },
   { logger: { level: env.LOG_LEVEL, redact: ['req.headers.authorization', 'req.headers.cookie'] } },

@@ -47,6 +47,13 @@ export const apiEnvSchema = baseEnvSchema
     CODE_ENC_KEY: z.string().min(32).optional(),
     /** Guest sessions last until this date (set it to the day after the wedding). Default: 180 days. */
     GUEST_SESSION_UNTIL: z.iso.date().optional(),
+    /**
+     * Cloudflare Turnstile (an invisible "are you human" check) for code sign-in. With both set,
+     * a browser must pass it after a couple of wrong codes, or when wrong codes spike site-wide.
+     * Unset: no challenge (stricter per-address limits during a spike instead).
+     */
+    TURNSTILE_SITE_KEY: z.string().min(10).max(100).optional(),
+    TURNSTILE_SECRET_KEY: z.string().min(10).max(200).optional(),
     /** Origin printed on slips and in their QR codes (production: the launch domain). */
     SLIP_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
     /**
@@ -135,6 +142,12 @@ export const apiEnvSchema = baseEnvSchema
         if (!env[k])
           ctx.addIssue({ code: 'custom', path: [k], message: 'set all four PHOTOS_S3_* or none' });
     }
+    if (!env.TURNSTILE_SITE_KEY !== !env.TURNSTILE_SECRET_KEY)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TURNSTILE_SECRET_KEY'],
+        message: 'set both TURNSTILE_* or neither',
+      });
     if (env.CODE_PEPPER && env.CODE_PEPPER === env.CODE_ENC_KEY) {
       ctx.addIssue({
         code: 'custom',
