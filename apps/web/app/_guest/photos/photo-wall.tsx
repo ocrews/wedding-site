@@ -1,15 +1,115 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element -- gated images from our own API, not next/image */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { deleteMine, loadPage, type Photo, src, tilt } from './api';
 import { UploadSheet } from './upload-sheet';
 import { PhotoViewer } from './viewer';
 
+/** How many polaroids the row on the page shows; the rest are in "See all". */
+const ROW = 12;
+
+function Polaroid({ p, onOpen, row = false }: { p: Photo; onOpen: () => void; row?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="block w-full bg-[#fbf7ee] p-2 pb-3 text-left text-[#2a2419] shadow-lg transition hover:shadow-2xl sm:p-2.5"
+      style={{ transform: `rotate(${tilt(p.id, 1.6)}deg)` }}
+    >
+      <span className="relative block">
+        <img
+          src={src(p, 'thumb')}
+          alt={p.caption ?? `Photo from ${p.credit}`}
+          width={p.width}
+          height={p.height}
+          loading="lazy"
+          className={`block w-full bg-[#ddd3bd] ${row ? 'aspect-square object-cover' : 'h-auto'}`}
+        />
+        {p.mine && p.status === 'pending' && (
+          <span className="absolute top-2 left-2 rounded-full bg-[#0f241b] px-2 py-1 text-[11px] font-bold text-[#e0b04a]">
+            Waiting for OK
+          </span>
+        )}
+      </span>
+      {p.caption && (
+        <span className={`mt-2 block font-hand text-xl leading-tight ${row ? 'line-clamp-1' : ''}`}>
+          {p.caption}
+        </span>
+      )}
+      <span className="mt-0.5 block truncate text-xs text-[#6b6150]">— {p.credit}</span>
+    </button>
+  );
+}
+
+/** Every photo, full screen: the staggered grid, 60 at a time. */
+function Gallery({
+  photos,
+  hasMore,
+  onMore,
+  onOpen,
+  onClose,
+}: {
+  photos: Photo[];
+  hasMore: boolean;
+  onMore: () => void;
+  onOpen: (i: number) => void;
+  onClose: () => void;
+}) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    close.current?.focus();
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="All photos"
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      className="fixed inset-0 z-50 overflow-y-auto bg-bg"
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-bg/95 px-4 py-3 backdrop-blur">
+        <h2 className="font-display text-2xl">All photos</h2>
+        <button
+          ref={close}
+          type="button"
+          onClick={onClose}
+          className="rounded-full border border-line px-4 py-2 text-sm"
+        >
+          Close ✕
+        </button>
+      </div>
+      <ul className="columns-2 gap-4 p-4 sm:columns-3 lg:columns-4 lg:gap-6 lg:p-8">
+        {photos.map((p, i) => (
+          <li key={p.id} className="mb-5 break-inside-avoid">
+            <Polaroid p={p} onOpen={() => onOpen(i)} />
+          </li>
+        ))}
+      </ul>
+      {hasMore && (
+        <div className="flex justify-center pb-10">
+          <button
+            type="button"
+            onClick={onMore}
+            className="rounded-full border border-line px-6 py-2.5"
+          >
+            Show more photos
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
- * The photo wall (ADR-0013): approved photos as tilted polaroids in a staggered grid, the
- * household's own uploads marked while they wait for approval, an upload sheet and a viewer.
- * Listens for `photos:open` (the hero clothesline) to open a photo by id.
+ * The photo wall (ADR-0013): a row of polaroids to swipe through (so the page stays short however
+ * many there are) and "See all" for every photo full screen. The household's own uploads are
+ * marked while they wait for approval; an upload sheet and a viewer. Listens for `photos:open`.
  */
 export function PhotoWall() {
   const [photos, setPhotos] = useState<Photo[] | null>(null);
@@ -17,6 +117,7 @@ export function PhotoWall() {
   const [waiting, setWaiting] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   /** A photo opened from the clothesline that isn't loaded on the wall yet. */
   const [single, setSingle] = useState<Photo | null>(null);
@@ -97,47 +198,36 @@ export function PhotoWall() {
       ) : photos.length === 0 ? (
         <p className="py-10 text-center text-muted">No photos yet. Be the first!</p>
       ) : (
-        <ul className="columns-2 gap-4 sm:columns-3 lg:columns-4 lg:gap-6">
-          {photos.map((p, i) => (
-            <li key={p.id} className="mb-5 break-inside-avoid">
-              <button
-                type="button"
-                onClick={() => setOpen(i)}
-                className="block w-full bg-[#fbf7ee] p-2 pb-3 text-left text-[#2a2419] shadow-lg transition hover:shadow-2xl sm:p-2.5"
-                style={{ transform: `rotate(${tilt(p.id, 1.6)}deg)` }}
-              >
-                <span className="relative block">
-                  <img
-                    src={src(p, 'thumb')}
-                    alt={p.caption ?? `Photo from ${p.credit}`}
-                    width={p.width}
-                    height={p.height}
-                    loading="lazy"
-                    className="block h-auto w-full bg-[#ddd3bd]"
-                  />
-                  {p.mine && p.status === 'pending' && (
-                    <span className="absolute top-2 left-2 rounded-full bg-[#0f241b] px-2 py-1 text-[11px] font-bold text-[#e0b04a]">
-                      Waiting for OK
-                    </span>
-                  )}
-                </span>
-                {p.caption && (
-                  <span className="mt-2 block font-hand text-xl leading-tight">{p.caption}</span>
-                )}
-                <span className="mt-0.5 block text-xs text-[#6b6150]">— {p.credit}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul
+            className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pt-2 pb-6 sm:gap-6"
+            aria-label="Photos (swipe for more)"
+          >
+            {photos.slice(0, ROW).map((p, i) => (
+              <li key={p.id} className="w-40 shrink-0 snap-start sm:w-52">
+                <Polaroid p={p} row onOpen={() => setOpen(i)} />
+              </li>
+            ))}
+          </ul>
+          {(photos.length > ROW || next !== null) && (
+            <button
+              type="button"
+              onClick={() => setAll(true)}
+              className="self-center rounded-full border border-accent px-6 py-2.5 font-bold text-accent"
+            >
+              See all photos →
+            </button>
+          )}
+        </>
       )}
-      {next !== null && (
-        <button
-          type="button"
-          onClick={() => void more()}
-          className="self-center rounded-full border border-line px-6 py-2.5"
-        >
-          Show more photos
-        </button>
+      {all && photos && (
+        <Gallery
+          photos={photos}
+          hasMore={next !== null}
+          onMore={() => void more()}
+          onOpen={setOpen}
+          onClose={() => setAll(false)}
+        />
       )}
       {adding && (
         <UploadSheet
