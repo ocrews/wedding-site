@@ -5,6 +5,8 @@ import type { AvatarLook, Ghost } from '@wedding/schema/avatar';
 import {
   CHICKEN_IDS,
   formatScore,
+  type Pets,
+  PETS_DEFAULT,
   GAMES,
   type GameProgress,
   GNOME_IDS,
@@ -24,7 +26,15 @@ import { PhotoBooth } from './overlays/photo-booth';
 import { Leaderboard, MinigameResult, type ScoreResult } from './overlays/scoreboard';
 import { Trivia } from './overlays/trivia';
 import { RsvpChat } from './rsvp-chat';
-import { LINES, PITCH, QUEST_ACCEPT, QUEST_LINES, TOASTS } from './script';
+import {
+  CAT_SNACKS,
+  type CatSnack,
+  LINES,
+  PITCH,
+  QUEST_ACCEPT,
+  QUEST_LINES,
+  TOASTS,
+} from './script';
 import { TopBar } from './top-bar';
 import { MinigameButtons, TouchControls } from './touch';
 import {
@@ -58,6 +68,7 @@ export function GameView({
   weddingMode,
   funHint,
   ghosts = [],
+  pets = PETS_DEFAULT,
   household,
   playerId,
   playerName,
@@ -76,6 +87,8 @@ export function GameView({
   funHint?: string | undefined;
   /** The two ghosts and what they say. */
   ghosts?: Ghost[] | undefined;
+  /** The pets' names and what they "say". */
+  pets?: Pets | undefined;
   household: Household | null;
   /** Guest id for saving progress; null for the couple (practice, nothing saved). */
   playerId: string | null;
@@ -110,6 +123,17 @@ export function GameView({
     toast,
     onProgress,
   });
+  // Snacks picked up for the cat stay in the bag (remembered on this device).
+  const snackKey = `wd-snacks-${playerId ?? 'couple'}`;
+  const [snacks, setSnacks] = useState<CatSnack[]>(() => {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(snackKey) ?? '[]') as unknown;
+      return Array.isArray(v) ? CAT_SNACKS.filter((f) => v.includes(f)) : [];
+    } catch {
+      return [];
+    }
+  });
+  const snacksRef = useRef(snacks);
   const world = useRef({
     look,
     outfit,
@@ -118,8 +142,11 @@ export function GameView({
     weddingMode,
     progress,
     ghosts: ghosts.map(({ name, look }) => ({ name, look })),
+    petNames: { dog: pets.dog.name, cat: pets.cat.name },
+    snacks,
   });
   const ghostsRef = useRef(ghosts);
+  const petsRef = useRef(pets);
   const funHintRef = useRef(funHint);
   const ctx = useRef({ greeting, sections });
 
@@ -260,6 +287,16 @@ export function GameView({
             lines: [offer],
             actions: [{ label: QUEST_ACCEPT, run: () => void setQuest(quest, 1), keepOpen: true }],
           });
+        else if (step === 1 && quest === 'cheese')
+          // You start with a few snacks for him. He only eats cheese, and he'll let you know.
+          questPages.push({
+            lines: [looking],
+            actions: snacksRef.current.map((food) => ({
+              label: LINES.offer(food),
+              run: () =>
+                setTimeout(() => say([{ title: npc.name, lines: [LINES.catRefuses(food)] }]), 0),
+            })),
+          });
         else if (step === 1) questPages.push({ lines: [looking] });
         else if (step === 2) {
           questPages.push({ title: QUESTS[quest].name, lines: [thanks] });
@@ -277,6 +314,21 @@ export function GameView({
             actions: [{ label: LINES.djRsvp, run: () => setRsvpOpen(true) }],
           },
         ]);
+      }
+      if (npc.topic === 'pet') {
+        // Their admin-set sayings, the next one each time (remembered per device).
+        const kind = npc.id === 'pet-dog' ? 'dog' : 'cat';
+        const lines = petsRef.current[kind].sayings;
+        const key = `wd-pet-${kind}`;
+        let n: number;
+        try {
+          n = Number(localStorage.getItem(key) ?? 0) || 0;
+          localStorage.setItem(key, String((n + 1) % lines.length));
+        } catch {
+          n = Math.floor(Math.random() * lines.length);
+        }
+        mod.current?.chip.sfx('pickup');
+        return say([...questPages, { title: npc.name, lines: [lines[n % lines.length]!] }]);
       }
       say([...questPages, ...pagesFor(npc.topic, ctx.current.sections, ctx.current.greeting, npc)]);
     },
@@ -315,6 +367,18 @@ export function GameView({
         handle.current?.trip();
         toast(TOASTS.mushroom);
         void event({ event: 'mushroom' }, (q) => q);
+      } else if (pk.kind === 'fish' || pk.kind === 'carrot' || pk.kind === 'cupcake') {
+        const food = pk.kind;
+        if (snacksRef.current.includes(food)) return;
+        const next = [...snacksRef.current, food];
+        snacksRef.current = next;
+        setSnacks(next);
+        try {
+          window.localStorage.setItem(snackKey, JSON.stringify(next));
+        } catch {
+          // Private mode: the bag empties next visit; nothing breaks.
+        }
+        toast(TOASTS.snack(food));
       } else {
         const quest = pk.kind as QuestId;
         if ((p.quests[quest] ?? 0) !== 1) return;
@@ -322,7 +386,7 @@ export function GameView({
         void setQuest(quest, 2);
       }
     },
-    [event, progressRef, setQuest, toast],
+    [event, progressRef, setQuest, snackKey, toast],
   );
 
   // ------------------------------------------------------------------ game engine
@@ -441,7 +505,7 @@ export function GameView({
         <Leaderboard onClose={closeOverlay} {...(overlay.start ? { start: overlay.start } : {})} />
       )}
       {overlay?.kind === 'backpack' && (
-        <Backpack progress={playerId ? progress : null} onClose={closeOverlay} />
+        <Backpack progress={playerId ? progress : null} snacks={snacks} onClose={closeOverlay} />
       )}
       {overlay?.kind === 'photo' && (
         <PhotoBooth

@@ -61,6 +61,10 @@ export interface GameOptions {
   startAt?: 'tent' | undefined;
   /** The two ghosts drifting around the grounds. */
   ghosts?: GhostCharacter[] | undefined;
+  /** Snacks for the cat already in the bag. */
+  snacks?: readonly string[] | undefined;
+  /** The pets' names (from admin). */
+  petNames?: { dog?: string; cat?: string } | undefined;
   /** Chicken roundup: one home (send it to the API), or the rooster pecked. */
   onChicken?: ((e: ChickenEvent) => void) | undefined;
 }

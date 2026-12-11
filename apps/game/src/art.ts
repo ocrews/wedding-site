@@ -1041,6 +1041,14 @@ export const ITEM_ART: Record<ItemId, Draw> = {
     px(c, 11, 6, PAL.teal, 1, 1);
   },
   // neck
+  pupbandana: (c, p) => {
+    px(c, p.bx, 9, '#e0862e', p.bw, 2);
+    if (p.dir === 'down') {
+      px(c, p.bx + 1, 11, '#e0862e', p.bw - 2, 1);
+      px(c, p.bx + 2, 12, '#e0862e', p.bw - 4, 1);
+      px(c, p.bx + 2, 10, '#b86520', 1, 1);
+    }
+  },
   bowtie: (c, p) => {
     if (p.dir === 'up') return;
     px(c, 6, 10, PAL.roof, 4, 1);
@@ -1134,6 +1142,15 @@ export const ITEM_ART: Record<ItemId, Draw> = {
     px(c, 6, -3, PAL.roof, 4, 1);
     px(c, 5, -2, PAL.roof, 6, 1);
     px(c, 4, -1, PAL.roofLight, 8, 2);
+  },
+  catears: (c, p) => {
+    // a headband with two orange cat ears
+    px(c, 3, 1, PAL.ink, 10, 1);
+    for (const x of p.dir === 'left' || p.dir === 'right' ? [6] : [3, 10]) {
+      px(c, x + 1, -3, '#e39a4a', 1, 1);
+      px(c, x, -2, '#e39a4a', 3, 2);
+      px(c, x + 1, -2, '#f2a5a5', 1, 2);
+    }
   },
   chickenhat: (c) => {
     // A little hen nesting on your head.
@@ -1375,8 +1392,42 @@ export function mushroom(c: Ctx) {
   outline(c);
 }
 
-export function questItem(c: Ctx, kind: 'lantern' | 'record' | 'apple') {
-  if (kind === 'lantern') {
+export function questItem(
+  c: Ctx,
+  kind: 'lantern' | 'record' | 'apple' | 'bone' | 'cheese' | 'fish' | 'carrot' | 'cupcake',
+) {
+  if (kind === 'bone') {
+    px(c, 4, 7, PAL.white, 8, 2);
+    ellipse(c, 4, 6, 1, 1, PAL.white);
+    ellipse(c, 4, 9, 1, 1, PAL.white);
+    ellipse(c, 12, 6, 1, 1, PAL.white);
+    ellipse(c, 12, 9, 1, 1, PAL.white);
+    px(c, 5, 8, PAL.stoneLight, 6, 1);
+  } else if (kind === 'cheese') {
+    for (let i = 0; i < 6; i++) px(c, 3 + i, 10 - i, PAL.goldLight, 10 - i, 1);
+    px(c, 3, 10, PAL.goldLight, 10, 2);
+    px(c, 3, 11, PAL.gold, 10, 1);
+    px(c, 6, 9, PAL.gold, 1, 1);
+    px(c, 10, 8, PAL.gold, 1, 1);
+    px(c, 8, 10, PAL.gold, 1, 1);
+  } else if (kind === 'fish') {
+    ellipse(c, 7, 8, 4, 2, PAL.stone);
+    px(c, 11, 6, PAL.stone, 2, 5);
+    px(c, 4, 7, PAL.ink);
+    px(c, 6, 9, PAL.stoneLight, 4, 1);
+  } else if (kind === 'carrot') {
+    for (let i = 0; i < 7; i++) px(c, 5 + i, 6 + i, PAL.khaki, 2, 2);
+    px(c, 5, 6, '#e07a2e', 3, 3);
+    for (let i = 0; i < 6; i++) px(c, 6 + i, 7 + i, '#e07a2e', 2, 2);
+    px(c, 3, 3, PAL.leaf, 2, 3);
+    px(c, 5, 3, PAL.leafLight, 1, 3);
+  } else if (kind === 'cupcake') {
+    px(c, 5, 9, PAL.plank, 6, 4);
+    px(c, 6, 9, PAL.bark, 1, 4);
+    px(c, 9, 9, PAL.bark, 1, 4);
+    ellipse(c, 8, 7, 4, 2, PAL.pink);
+    px(c, 7, 4, PAL.red, 2, 2);
+  } else if (kind === 'lantern') {
     px(c, 7, 3, PAL.ink, 2, 1);
     px(c, 5, 4, PAL.ink, 6, 1);
     px(c, 5, 5, PAL.goldLight, 6, 6);
@@ -1543,4 +1594,220 @@ export function ghostCharacter(c: Ctx, look: AvatarLook, dir: Dir, frame: number
   px(c, 4, hy + 1, PAL.goldLight, 1, 1);
   px(c, 11, hy + 1, PAL.goldLight, 1, 1);
   px(c, 5, hy + 2, PAL.gold, 6, 1);
+}
+
+// ---- the couple's pets (a tribute to the real ones; original drawings)
+
+const CAT = {
+  o: '#e39a4a',
+  d: '#c27630',
+  l: '#f6d9a8',
+  e: '#d99a2b',
+  p: '#f2a5a5',
+  k: '#2a1d14',
+  w: '#fbf7ee',
+};
+/** A pointed cat ear: a 1-px tip widening to 3, pink inside. */
+function catEar(c: Ctx, x: number, y: number) {
+  px(c, x + 1, y, CAT.o);
+  px(c, x, y + 1, CAT.o, 3, 1);
+  px(c, x, y + 2, CAT.o, 3, 1);
+  px(c, x + 1, y + 1, CAT.p, 1, 2);
+}
+/** A fluffy plume: puffs that grow from a slim base, ragged on the outside, cream at the tip. */
+function catPlume(c: Ctx, pts: [number, number, number][]) {
+  pts.forEach(([x, y, r]) => {
+    ellipse(c, x, y, r, r, CAT.o);
+    if (r > 1) {
+      px(c, x - r - 1, y, CAT.o); // wisps on the outer edge
+      px(c, x, y - r - 1, CAT.o);
+    }
+  });
+  pts.forEach(([x, y, r], i) => {
+    if (r > 1 && i % 2) px(c, x - 1, y, CAT.d, 2, 1);
+    if (r > 1) px(c, x + 1, y + 1, CAT.l);
+  });
+  const [tx, ty, tr] = pts[pts.length - 1]!;
+  ellipse(c, tx, ty, tr, tr, CAT.l);
+}
+/** Big friendly eyes: 2×2 dark with a white glint. */
+function petEyes(c: Ctx, xs: number[], y: number) {
+  for (const x of xs) {
+    px(c, x, y, CAT.k, 2, 2);
+    px(c, x, y, CAT.w);
+  }
+}
+// ---- compact cat: same head, shorter body, legs and tail
+function catSideS(c: Ctx, f: number) {
+  catPlume(c, [
+    [5, 12, 1],
+    [3, 10, 2],
+    [2, 7, 2],
+    [3, 4, 1],
+  ]);
+  const a = f ? 1 : 0;
+  px(c, 6 - a, 15, CAT.d, 2, 4);
+  px(c, 12 + a, 15, CAT.d, 2, 4);
+  ellipse(c, 9, 12, 5, 3, CAT.o);
+  px(c, 7, 9, CAT.d, 1, 2);
+  px(c, 10, 9, CAT.d, 1, 2);
+  ellipse(c, 13, 13, 2, 2, CAT.l);
+  px(c, 8 + a, 15, CAT.o, 2, 4);
+  px(c, 14 - a, 15, CAT.o, 2, 4);
+  px(c, 8 + a, 18, CAT.l, 2, 1);
+  px(c, 14 - a, 18, CAT.l, 2, 1);
+  ellipse(c, 15, 7, 5, 4, CAT.o);
+  px(c, 9, 8, CAT.o);
+  px(c, 20, 8, CAT.o);
+  catEar(c, 10, 1);
+  catEar(c, 17, 1);
+  px(c, 14, 3, CAT.d, 1, 2);
+  px(c, 16, 3, CAT.d, 1, 2);
+  ellipse(c, 15, 9, 3, 2, CAT.l);
+  petEyes(c, [12, 17], 6);
+  px(c, 15, 9, CAT.p);
+  px(c, 14, 10, CAT.d);
+  px(c, 16, 10, CAT.d);
+  outline(c);
+}
+function catSitS(c: Ctx) {
+  catPlume(c, [
+    [12, 17, 1],
+    [14, 16, 1],
+    [14, 13, 1],
+  ]);
+  ellipse(c, 8, 13, 4, 4, CAT.o);
+  ellipse(c, 8, 13, 2, 3, CAT.l);
+  px(c, 5, 16, CAT.l, 2, 1);
+  px(c, 9, 16, CAT.l, 2, 1);
+  ellipse(c, 8, 6, 5, 4, CAT.o);
+  catEar(c, 3, 0);
+  catEar(c, 10, 0);
+  px(c, 7, 2, CAT.d, 1, 2);
+  px(c, 9, 2, CAT.d, 1, 2);
+  ellipse(c, 8, 8, 3, 2, CAT.l);
+  petEyes(c, [5, 10], 5);
+  px(c, 8, 8, CAT.p);
+  px(c, 7, 9, CAT.d);
+  px(c, 9, 9, CAT.d);
+  outline(c);
+}
+function catLoafS(c: Ctx) {
+  catPlume(c, [
+    [15, 11, 1],
+    [17, 13, 1],
+    [18, 15, 1],
+  ]);
+  ellipse(c, 11, 12, 6, 3, CAT.o);
+  px(c, 10, 10, CAT.d, 1, 2);
+  px(c, 13, 10, CAT.d, 1, 2);
+  px(c, 0, 13, CAT.o, 5, 2);
+  px(c, 0, 14, CAT.l, 2, 1);
+  ellipse(c, 6, 9, 4, 3, CAT.o);
+  catEar(c, 2, 4);
+  catEar(c, 7, 4);
+  ellipse(c, 6, 11, 2, 1, CAT.l);
+  px(c, 4, 9, CAT.k, 2, 1);
+  px(c, 8, 9, CAT.k, 2, 1);
+  px(c, 6, 11, CAT.p);
+  outline(c);
+}
+
+// ---- dog: black border-collie mix, white blaze, muzzle, chest and paws; pink tongue; orange bandana
+const DOG = {
+  b: '#33323d',
+  h: '#4b4a58',
+  w: '#f3f1ea',
+  g: '#c9c6bd',
+  p: '#e8768f',
+  k: '#0e0d12',
+  n: '#e0862e',
+  nd: '#b86520',
+};
+function dogSide(c: Ctx, f: number) {
+  ellipse(c, 4, 7, 2, 3, DOG.b);
+  ellipse(c, 3, 5, 1, 2, DOG.h); // plumed tail
+  const a = f ? 1 : 0;
+  px(c, 7 - a, 12, DOG.b, 2, 4);
+  px(c, 15 + a, 12, DOG.b, 2, 4);
+  px(c, 7 - a, 15, DOG.g, 2, 1);
+  px(c, 15 + a, 15, DOG.g, 2, 1);
+  ellipse(c, 11, 9, 6, 3, DOG.b);
+  px(c, 8, 7, DOG.h, 5, 1);
+  px(c, 8 + a, 12, DOG.b, 2, 4);
+  px(c, 16 - a, 12, DOG.b, 2, 4);
+  px(c, 8 + a, 15, DOG.w, 2, 1);
+  px(c, 16 - a, 15, DOG.w, 2, 1);
+  ellipse(c, 16, 10, 2, 3, DOG.w); // white chest
+  ellipse(c, 18, 5, 3, 3, DOG.b);
+  ellipse(c, 21, 7, 2, 2, DOG.w);
+  px(c, 19, 2, DOG.w, 1, 3); // muzzle + blaze
+  px(c, 23, 6, DOG.k, 1, 2);
+  px(c, 18, 5, DOG.k);
+  ellipse(c, 16, 4, 1, 2, DOG.b);
+  px(c, 15, 5, DOG.h, 1, 2); // floppy ear
+  px(c, 21, 9, DOG.p, 1, 2); // a little tongue
+  px(c, 15, 8, DOG.n, 4, 2);
+  px(c, 16, 10, DOG.n, 2, 1); // bandana
+  outline(c, DOG.k);
+}
+function dogSit(c: Ctx) {
+  ellipse(c, 8, 14, 5, 5, DOG.b);
+  ellipse(c, 8, 14, 2, 4, DOG.w);
+  px(c, 4, 18, DOG.w, 3, 1);
+  px(c, 9, 18, DOG.w, 3, 1);
+  px(c, 4, 9, DOG.n, 9, 2);
+  px(c, 6, 11, DOG.n, 5, 1);
+  px(c, 7, 12, DOG.n, 3, 1);
+  px(c, 5, 10, DOG.nd);
+  px(c, 10, 9, DOG.nd);
+  ellipse(c, 8, 5, 4, 4, DOG.b);
+  px(c, 3, 2, DOG.b, 2, 4);
+  px(c, 2, 4, DOG.h, 1, 2);
+  px(c, 12, 2, DOG.b, 2, 4);
+  px(c, 13, 4, DOG.h, 1, 2); // soft, floppy ears
+  px(c, 8, 1, DOG.w, 1, 4);
+  ellipse(c, 8, 7, 3, 2, DOG.w); // blaze + muzzle
+  px(c, 5, 4, DOG.k, 1, 2);
+  px(c, 11, 4, DOG.k, 1, 2);
+  px(c, 5, 4, '#6b4a33');
+  px(c, 7, 6, DOG.k, 3, 1); // nose
+  px(c, 7, 8, DOG.k, 3, 1); // open smile
+  px(c, 8, 9, DOG.p, 2, 2);
+  outline(c, DOG.k);
+}
+function dogLie(c: Ctx) {
+  ellipse(c, 12, 12, 7, 3, DOG.b);
+  px(c, 9, 10, DOG.h, 6, 1);
+  ellipse(c, 19, 12, 2, 2, DOG.b);
+  ellipse(c, 20, 14, 1, 1, DOG.h); // tail
+  px(c, 1, 14, DOG.b, 7, 2);
+  px(c, 0, 14, DOG.w, 2, 2);
+  px(c, 1, 16, DOG.w, 2, 0);
+  ellipse(c, 6, 9, 3, 3, DOG.b);
+  px(c, 6, 6, DOG.w, 1, 3);
+  ellipse(c, 4, 11, 2, 1, DOG.w);
+  px(c, 3, 6, DOG.b, 2, 3);
+  px(c, 8, 7, DOG.b, 2, 2);
+  px(c, 5, 9, DOG.k);
+  px(c, 8, 9, DOG.k);
+  px(c, 2, 11, DOG.k);
+  px(c, 4, 13, DOG.p, 2, 1);
+  outline(c, DOG.k);
+}
+
+export type PetPose = 'walk0' | 'walk1' | 'sit' | 'rest';
+/** Each pet pose's canvas size (they face right; flip for left). */
+export const PET_SIZE: Record<'dog' | 'cat', Record<PetPose, [number, number]>> = {
+  dog: { walk0: [24, 17], walk1: [24, 17], sit: [16, 20], rest: [22, 17] },
+  cat: { walk0: [21, 19], walk1: [21, 19], sit: [16, 18], rest: [20, 17] },
+};
+export function pet(c: Ctx, kind: 'dog' | 'cat', pose: PetPose) {
+  if (kind === 'dog') {
+    if (pose === 'sit') dogSit(c);
+    else if (pose === 'rest') dogLie(c);
+    else dogSide(c, pose === 'walk1' ? 1 : 0);
+  } else if (pose === 'sit') catSitS(c);
+  else if (pose === 'rest') catLoafS(c);
+  else catSideS(c, pose === 'walk1' ? 1 : 0);
 }

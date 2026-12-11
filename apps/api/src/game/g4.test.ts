@@ -75,10 +75,11 @@ describe.skipIf(!TEST_DATABASE_URL)(
         .insert(guests)
         .values(names.map((firstName, i) => ({ householdId: h!.id, firstName, sortOrder: i })))
         .returning({ id: guests.id });
+      // A fresh address per sign-in, so the login rate limit never kicks in here.
       const res = await app.inject({
         method: 'POST',
         url: '/guest/login',
-        headers: w,
+        headers: { ...w, 'cf-connecting-ip': `198.51.100.${++logins}` },
         payload: { code },
       });
       return {
@@ -90,6 +91,7 @@ describe.skipIf(!TEST_DATABASE_URL)(
     const game = (cookies: Record<string, string>) =>
       app.inject({ method: 'GET', url: '/guest/game', cookies });
 
+    let logins = 0;
     const post = (url: string, cookies: Record<string, string>, payload: object) =>
       app.inject({ method: 'POST', url, headers: w, cookies, payload });
     /** Pretend the last play was a minute ago, so the next score isn't "too fast". */
@@ -355,6 +357,35 @@ describe.skipIf(!TEST_DATABASE_URL)(
       expect((await put({ ghosts }, a.cookies)).statusCode).toBe(401);
       expect((await put({ ghosts })).statusCode).toBe(200);
       expect((await game(a.cookies)).json().ghosts).toEqual(ghosts);
+    });
+
+    it('pets: placeholders until admin names them; their quests unlock a wearable', async () => {
+      const a = await household(['Sam (Fake)']);
+      expect((await game(a.cookies)).json().pets.dog.name).toBeTruthy();
+      const pets = {
+        dog: { name: 'Rex (Fake)', sayings: ['Woof (Fake)'] },
+        cat: { name: 'Tom (Fake)', sayings: ['Meow (Fake)', 'Mrrp (Fake)'] },
+      };
+      const put = (payload: object) =>
+        app.inject({
+          method: 'PUT',
+          url: '/admin/game/pets',
+          headers: w,
+          cookies: admin,
+          payload,
+        });
+      expect((await put({ pets: { dog: pets.dog } })).statusCode).toBe(400);
+      expect((await put({ pets })).statusCode).toBe(200);
+      expect((await game(a.cookies)).json().pets).toEqual(pets);
+      const step = (quest: string, s: number) =>
+        post(`/guest/play/${a.guestIds[0]}/progress`, a.cookies, {
+          event: 'quest',
+          quest,
+          step: s,
+        });
+      await step('cheese', 1);
+      await step('cheese', 2);
+      expect((await step('cheese', 3)).json()).toMatchObject({ unlocked: 'catears' });
     });
   },
 );

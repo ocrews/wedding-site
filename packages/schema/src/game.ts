@@ -43,6 +43,8 @@ export const QUESTS = {
   lantern: { giver: 'inn', item: 'Lantern', name: 'Light the path' },
   record: { giver: 'dj', item: 'Lost record', name: 'The missing record' },
   apple: { giver: 'stable', item: 'Apple', name: 'A treat for the horse' },
+  bone: { giver: 'pet-dog', item: 'Bone treat', name: 'A treat for the pup' },
+  cheese: { giver: 'pet-cat', item: 'Cheese', name: 'Only the finest' },
 } as const;
 export type QuestId = keyof typeof QUESTS;
 export const QUEST_IDS = Object.keys(QUESTS) as QuestId[];
@@ -113,6 +115,18 @@ export const UNLOCKS = {
     name: 'Cowboy hat',
     how: 'Help the stable hand',
     from: 'quest:apple',
+    slot: 'hat',
+  },
+  pupbandana: {
+    name: 'Pup bandana',
+    how: 'Bring the dog his bone treat',
+    from: 'quest:bone',
+    slot: 'neck',
+  },
+  catears: {
+    name: 'Cat ears',
+    how: 'Find the cat the only snack he’ll eat',
+    from: 'quest:cheese',
     slot: 'hat',
   },
   gnomehat: {
@@ -210,3 +224,37 @@ export const TRIVIA_MAX = 20;
  */
 export const FUN_HINT_MAX = 140;
 export const FUN_HINT_DEFAULT = 'The keeper of the list spins under canvas. Follow the bass.';
+
+/** Badges in the backpack, earned by finishing a quest (shown, not worn). */
+export const BADGES = {
+  goodboy: { name: 'Dog’s best friend', how: 'Bring the dog his bone treat', quest: 'bone' },
+  cheese: { name: 'Cheese courier', how: 'Find the cat his cheese', quest: 'cheese' },
+} as const satisfies Record<string, { name: string; how: string; quest: QuestId }>;
+export type BadgeId = keyof typeof BADGES;
+export const BADGE_IDS = Object.keys(BADGES) as BadgeId[];
+
+/**
+ * The couple's pets, wandering near the barns (a dog and a cat). Admin sets each one's name and
+ * 1–5 things they "say" when you talk to them; quests and rewards are fixed. Real names live
+ * only in the database.
+ */
+export const PET_IDS = ['dog', 'cat'] as const;
+export type PetId = (typeof PET_IDS)[number];
+export const PET_SAYINGS_MAX = 5;
+export const petSchema = z.object({
+  name: z.string().trim().min(1).max(30),
+  sayings: z.array(z.string().trim().min(1).max(160)).min(1).max(PET_SAYINGS_MAX),
+});
+export type Pet = z.infer<typeof petSchema>;
+export const petsSchema = z.object({ dog: petSchema, cat: petSchema });
+export type Pets = z.infer<typeof petsSchema>;
+export const PETS_DEFAULT: Pets = {
+  dog: {
+    name: 'The pup',
+    sayings: ['*wags tail*', '*sniffs your shoes*', 'Woof!', '*rolls over for belly rubs*'],
+  },
+  cat: {
+    name: 'The cat',
+    sayings: ['*slow blink*', 'Mrrp.', '*ignores you, then headbutts your hand*', 'Meow.'],
+  },
+};

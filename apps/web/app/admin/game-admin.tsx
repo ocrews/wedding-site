@@ -9,7 +9,7 @@ import {
   GHOST_SAYINGS_MAX,
   type Ghost,
 } from '@wedding/schema/avatar';
-import { FUN_HINT_MAX } from '@wedding/schema/game';
+import { FUN_HINT_MAX, PET_SAYINGS_MAX, type Pets } from '@wedding/schema/game';
 import { CharacterCreator, Preview } from '../_game/character-creator';
 import { MessagesAdmin } from './messages-admin';
 import { ScoresAdmin, TriviaAdmin } from './trivia-admin';
@@ -46,6 +46,7 @@ export function GameAdmin() {
     weddingMode: boolean;
     funHint: string;
     ghosts: Ghost[];
+    pets: Pets;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -53,7 +54,13 @@ export function GameAdmin() {
 
   useEffect(() => {
     let alive = true;
-    api<{ couple: Couple[]; weddingMode: boolean; funHint: string; ghosts: Ghost[] }>('/game').then(
+    api<{
+      couple: Couple[];
+      weddingMode: boolean;
+      funHint: string;
+      ghosts: Ghost[];
+      pets: Pets;
+    }>('/game').then(
       (d) => alive && setData(d),
       (e: unknown) => alive && setError((e as Error).message),
     );
@@ -113,6 +120,19 @@ export function GameAdmin() {
           try {
             setError(null);
             await api('/game/ghosts', 'PUT', { ghosts });
+            reload();
+          } catch (e) {
+            setError((e as Error).message);
+          }
+        }}
+      />
+      <PetsAdmin
+        key={JSON.stringify(data.pets)}
+        pets={data.pets}
+        onSave={async (pets) => {
+          try {
+            setError(null);
+            await api('/game/pets', 'PUT', { pets });
             reload();
           } catch (e) {
             setError((e as Error).message);
@@ -405,6 +425,78 @@ function GhostsAdmin({
         onClick={() => void onSave(clean)}
       >
         Save ghosts
+      </button>
+    </section>
+  );
+}
+
+/** The pets near the barns: each one's name and what they "say" when you talk to them. */
+function PetsAdmin({ pets, onSave }: { pets: Pets; onSave: (p: Pets) => Promise<void> }) {
+  const pad = (l: string[]) => [...l, ...Array(PET_SAYINGS_MAX).fill('')].slice(0, PET_SAYINGS_MAX);
+  const [form, setForm] = useState(() => ({
+    dog: { ...pets.dog, sayings: pad(pets.dog.sayings) },
+    cat: { ...pets.cat, sayings: pad(pets.cat.sayings) },
+  }));
+  const clean: Pets = {
+    dog: {
+      name: form.dog.name.trim(),
+      sayings: form.dog.sayings.map((x) => x.trim()).filter(Boolean),
+    },
+    cat: {
+      name: form.cat.name.trim(),
+      sayings: form.cat.sayings.map((x) => x.trim()).filter(Boolean),
+    },
+  };
+  const valid = (['dog', 'cat'] as const).every((k) => clean[k].name && clean[k].sayings.length);
+  return (
+    <section className={`${card} flex flex-col gap-3`}>
+      <div className="font-display text-xl">Pets</div>
+      <p className="text-sm text-muted">
+        The dog and cat hang out by the barns and follow guests for a bit (the cat only sometimes).
+        Talk to one and you hear the next line. The dog gives the bone quest; the cat only eats
+        cheese.
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {(['dog', 'cat'] as const).map((k) => (
+          <div key={k} className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <label className="flex flex-col gap-1 text-sm">
+              {k === 'dog' ? 'Dog’s name' : 'Cat’s name'}
+              <input
+                maxLength={30}
+                value={form[k].name}
+                onChange={(e) => setForm((f) => ({ ...f, [k]: { ...f[k], name: e.target.value } }))}
+                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
+              />
+            </label>
+            <span className="text-sm">What they say</span>
+            {form[k].sayings.map((line, i) => (
+              <input
+                key={i}
+                aria-label={`${k} line ${i + 1}`}
+                maxLength={160}
+                value={line}
+                placeholder={i === 0 ? (k === 'dog' ? '*wags tail*' : '*slow blink*') : 'Optional'}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    [k]: {
+                      ...f[k],
+                      sayings: f[k].sayings.map((x, m) => (m === i ? e.target.value : x)),
+                    },
+                  }))
+                }
+                className="rounded border border-line bg-surface px-2 py-1.5 text-sm"
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      <button
+        className="self-start rounded-full bg-accent px-4 py-1.5 text-sm text-surface disabled:opacity-30"
+        disabled={!valid}
+        onClick={() => void onSave(clean)}
+      >
+        Save pets
       </button>
     </section>
   );

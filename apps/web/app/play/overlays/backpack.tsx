@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  BADGE_IDS,
+  BADGES,
   formatScore,
   GAME_IDS,
   GAMES,
@@ -15,11 +17,20 @@ import { Modal } from './modal';
 
 // backpack
 
+const SNACK_ICON: Record<string, string> = {
+  fish: '🐟 Fish',
+  carrot: '🥕 Carrot',
+  cupcake: '🧁 Cupcake',
+};
+
 export function Backpack({
   progress,
+  snacks = [],
   onClose,
 }: {
   progress: GameProgress | null;
+  /** Snacks picked up for the cat (they stay in the bag). */
+  snacks?: readonly string[];
   onClose: () => void;
 }) {
   if (!progress)
@@ -73,6 +84,28 @@ export function Backpack({
           <li key={u} className="flex justify-between gap-2">
             <span>{progress.unlocked.includes(u) ? `✓ ${UNLOCKS[u].name}` : '🔒 ???'}</span>
             <span className="text-right text-xs text-muted">{UNLOCKS[u].how}</span>
+          </li>
+        ))}
+      </ul>
+      {(snacks.length > 0 || progress.quests.cheese === 2) && (
+        <>
+          <h3 className="mt-4 text-xs uppercase tracking-widest text-muted">In your bag</h3>
+          <p className="mt-1 text-sm">
+            {[
+              ...snacks.map((f) => SNACK_ICON[f] ?? f),
+              ...(progress.quests.cheese === 2 ? ['🧀 Cheese'] : []),
+            ].join(' · ')}
+          </p>
+        </>
+      )}
+      <h3 className="mt-4 text-xs uppercase tracking-widest text-muted">Badges</h3>
+      <ul className="mt-1 flex flex-col gap-1 text-sm">
+        {BADGE_IDS.map((b) => (
+          <li key={b} className="flex justify-between gap-2">
+            <span>
+              {(progress.quests[BADGES[b].quest] ?? 0) >= 3 ? `🏅 ${BADGES[b].name}` : '🔒 ???'}
+            </span>
+            <span className="text-right text-xs text-muted">{BADGES[b].how}</span>
           </li>
         ))}
       </ul>
