@@ -3,7 +3,6 @@
 import { FIRESIDE, Chip } from '@wedding/game/audio';
 import { type Story, transcriptCues } from '@wedding/schema/story';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { PortalLink } from '../portal-link';
 import { drawRoom, PAGE_H, PAGE_W, ROOM_H, ROOM_W, SCENES } from './scenes';
 
 /**
@@ -436,13 +435,13 @@ export function StoryPlayer({
             >
               {responded ? 'Edit RSVP' : 'RSVP'}
             </button>
-            <PortalLink
+            <a
               href={funHref}
               className={`${btn} border-2 border-accent text-accent`}
               onClick={() => onClose('fun')}
             >
               {responded ? 'Play' : 'RSVP (the fun way)'}
-            </PortalLink>
+            </a>
           </div>
         )}
       </div>

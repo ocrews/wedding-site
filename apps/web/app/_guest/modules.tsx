@@ -1,4 +1,4 @@
-import { PortalLink } from './portal-link';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { MapModule } from './map-module';
 import { Nearby } from './nearby';
@@ -61,7 +61,7 @@ export function PageModule({
 
 function GameCard() {
   return (
-    <PortalLink
+    <Link
       href="/play"
       className="flex w-full items-center justify-between gap-4 rounded-card border-2 border-accent bg-surface px-6 py-5 text-left transition hover:bg-accent/10"
     >
@@ -74,6 +74,6 @@ function GameCard() {
       <span aria-hidden className="font-display text-3xl text-accent">
         ▶
       </span>
-    </PortalLink>
+    </Link>
   );
 }

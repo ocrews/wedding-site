@@ -504,7 +504,16 @@ export class WorldScene extends Phaser.Scene {
     // --- pickups: gnomes, quest items, the mushroom (walk onto them)
     this.canvasTexture('pk-gnome', TILE, TILE, art.gnome);
     this.canvasTexture('pk-mushroom', TILE, TILE, art.mushroom);
-    for (const k of ['lantern', 'record', 'apple', 'bone', 'cheese'] as const)
+    for (const k of [
+      'lantern',
+      'record',
+      'apple',
+      'bone',
+      'cheese',
+      'fish',
+      'carrot',
+      'cupcake',
+    ] as const)
       this.canvasTexture(`pk-${k}`, TILE, TILE, (c) => art.questItem(c, k));
     for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM, ...DECOYS]) {
       const img = this.add
