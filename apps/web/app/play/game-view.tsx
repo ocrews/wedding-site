@@ -5,6 +5,8 @@ import type { AvatarLook, Ghost } from '@wedding/schema/avatar';
 import {
   CHICKEN_IDS,
   formatScore,
+  type Pets,
+  PETS_DEFAULT,
   GAMES,
   type GameProgress,
   GNOME_IDS,
@@ -58,6 +60,7 @@ export function GameView({
   weddingMode,
   funHint,
   ghosts = [],
+  pets = PETS_DEFAULT,
   household,
   playerId,
   playerName,
@@ -76,6 +79,8 @@ export function GameView({
   funHint?: string | undefined;
   /** The two ghosts and what they say. */
   ghosts?: Ghost[] | undefined;
+  /** The pets' names and what they "say". */
+  pets?: Pets | undefined;
   household: Household | null;
   /** Guest id for saving progress; null for the couple (practice, nothing saved). */
   playerId: string | null;
@@ -118,8 +123,10 @@ export function GameView({
     weddingMode,
     progress,
     ghosts: ghosts.map(({ name, look }) => ({ name, look })),
+    petNames: { dog: pets.dog.name, cat: pets.cat.name },
   });
   const ghostsRef = useRef(ghosts);
+  const petsRef = useRef(pets);
   const funHintRef = useRef(funHint);
   const ctx = useRef({ greeting, sections });
 
@@ -251,6 +258,12 @@ export function GameView({
       // Quest givers: the quest comes first, then their usual chat.
       const quest = questOf(npc.id);
       const questPages: Page[] = [];
+      // The cat only eats cheese: anything else you bring him goes straight back.
+      const offered = npc.id === 'pet-cat' ? handle.current?.carried() : null;
+      if (offered && (p.quests.cheese ?? 0) === 1) {
+        handle.current?.dropCarried();
+        return say([{ title: npc.name, lines: [LINES.catRefuses(offered)] }]);
+      }
       if (quest) {
         const step = p.quests[quest] ?? 0;
         const [offer, looking, thanks] = QUEST_LINES[quest];
@@ -277,6 +290,21 @@ export function GameView({
             actions: [{ label: LINES.djRsvp, run: () => setRsvpOpen(true) }],
           },
         ]);
+      }
+      if (npc.topic === 'pet') {
+        // Their admin-set sayings, the next one each time (remembered per device).
+        const kind = npc.id === 'pet-dog' ? 'dog' : 'cat';
+        const lines = petsRef.current[kind].sayings;
+        const key = `wd-pet-${kind}`;
+        let n: number;
+        try {
+          n = Number(localStorage.getItem(key) ?? 0) || 0;
+          localStorage.setItem(key, String((n + 1) % lines.length));
+        } catch {
+          n = Math.floor(Math.random() * lines.length);
+        }
+        mod.current?.chip.sfx('pickup');
+        return say([...questPages, { title: npc.name, lines: [lines[n % lines.length]!] }]);
       }
       say([...questPages, ...pagesFor(npc.topic, ctx.current.sections, ctx.current.greeting, npc)]);
     },
@@ -315,6 +343,8 @@ export function GameView({
         handle.current?.trip();
         toast(TOASTS.mushroom);
         void event({ event: 'mushroom' }, (q) => q);
+      } else if (pk.kind === 'fish' || pk.kind === 'carrot' || pk.kind === 'cupcake') {
+        toast(TOASTS.food(pk.kind));
       } else {
         const quest = pk.kind as QuestId;
         if ((p.quests[quest] ?? 0) !== 1) return;

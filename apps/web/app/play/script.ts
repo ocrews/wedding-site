@@ -36,6 +36,18 @@ export const QUEST_LINES: Record<
     'Crunch! She loves it. You’ve earned this hat, partner.',
     'She’s still talking about that apple.',
   ],
+  bone: [
+    '*drops a slobbery stick at your feet, then looks off toward the lawn and whines* He’s lost his bone treat somewhere out on the south lawn.',
+    '*sniffs the air hopefully* Still no bone… try the far south-east lawn.',
+    '*tail goes into overdrive* He gobbles it up and leans on your legs. Here, he wants you to have this.',
+    '*happy panting*',
+  ],
+  cheese: [
+    '*stares at you, then at his empty bowl* He wants a snack. Not just any snack. You’ll know it when you see it.',
+    '*flicks his tail* He’s waiting. Something tasty is lying around out east.',
+    '*finally purrs* Cheese. Of course it was cheese. He grants you these, his highest honour.',
+    '*slow blink of approval*',
+  ],
 };
 export const QUEST_ACCEPT = 'I’ll find it!';
 /** How quest givers are called in hints ("Take it to …"). */
@@ -43,6 +55,8 @@ export const GIVER_NAME: Record<QuestId, string> = {
   lantern: 'the Innkeeper',
   record: 'the DJ',
   apple: 'the Stablehand',
+  bone: 'the dog',
+  cheese: 'the cat',
 };
 
 /** What each minigame station says before you play. */
@@ -66,6 +80,13 @@ export const LINES = {
       : 'Only your first try counts for the scoreboard.',
   triviaStart: 'Start quiz',
   djBridge: 'Now, about that guest list…',
+  catRefuses: (food: string) =>
+    ({
+      fish: '*sniffs the fish, turns around, and sits with his back to you* Not that. The fish goes back where you found it.',
+      carrot:
+        '*looks at the carrot, then at you, deeply disappointed* Absolutely not. Back it goes.',
+      cupcake: '*one sniff, one paw-swat* He has standards. The cupcake goes back.',
+    })[food] ?? '*ignores it completely*',
   coopTitle: 'Chicken roundup',
   coopCount: (n: number, total: number) => `${n} of ${total} chickens are home.`,
   coopHow: [
@@ -84,6 +105,8 @@ export const TOASTS = {
     `Got the ${QUESTS[q].item.toLowerCase()}! Take it to ${GIVER_NAME[q]}.`,
   unlocked: (id: UnlockId) => `🎁 Unlocked: ${UNLOCKS[id].name}! Wear it from “Change look”.`,
   scoreFailed: 'That score didn’t save.',
+  food: (kind: 'fish' | 'carrot' | 'cupcake') =>
+    `Picked up a ${kind}. Maybe the cat wants it? (You can carry one food at a time.)`,
   chicken: (n: number, total: number) => `🐔 Into the coop! (${n}/${total})`,
   flockHome: '🐔 The whole flock is home!',
   peck: '🐓 Bawk! The rooster pecks back.',

@@ -104,6 +104,7 @@ export type Topic =
   | 'wall'
   | 'coop'
   | 'ghost'
+  | 'pet'
   | `play:${MinigameId}`;
 
 /** Minigames played in the world (trivia is a dialog, not a scene). See @wedding/schema/game. */
@@ -125,7 +126,8 @@ export interface Npc {
     | 'jar'
     | 'bonfire'
     | 'cork'
-    | 'ghost';
+    | 'ghost'
+    | 'pet';
 }
 
 export const NPCS: readonly Npc[] = [
@@ -196,7 +198,17 @@ export const NPCS: readonly Npc[] = [
 ];
 
 /** Things lying around: picked up by walking onto them (not solid). */
-export type PickupKind = 'gnome' | 'mushroom' | 'lantern' | 'record' | 'apple';
+export type PickupKind =
+  | 'gnome'
+  | 'mushroom'
+  | 'lantern'
+  | 'record'
+  | 'apple'
+  | 'bone'
+  | 'cheese'
+  | 'fish'
+  | 'carrot'
+  | 'cupcake';
 export interface Pickup {
   id: string;
   kind: PickupKind;
@@ -221,16 +233,41 @@ export const GNOMES: readonly Pickup[] = (
 ).map(([x, y], i) => ({ id: `gnome-${i + 1}`, kind: 'gnome', x, y }));
 
 /** Quest items appear once the quest is accepted (step 1). Keyed by quest id. */
-export const QUEST_ITEMS: Readonly<Record<'lantern' | 'record' | 'apple', Pickup>> = {
+export type QuestKind = 'lantern' | 'record' | 'apple' | 'bone' | 'cheese';
+export const QUEST_ITEMS: Readonly<Record<QuestKind, Pickup>> = {
   lantern: { id: 'lantern', kind: 'lantern', x: 42, y: 7 },
   record: { id: 'record', kind: 'record', x: 12, y: 22 },
   apple: { id: 'apple', kind: 'apple', x: 6, y: 6 },
+  bone: { id: 'bone', kind: 'bone', x: 52, y: 38 },
+  cheese: { id: 'cheese', kind: 'cheese', x: 46, y: 30 },
 };
+
+/**
+ * Foods the cat turns his nose up at (he only eats cheese). They lie around while his quest is
+ * on; you carry one food at a time, and a refused one goes back where you found it.
+ */
+export const DECOYS: readonly Pickup[] = [
+  { id: 'fish', kind: 'fish', x: 57, y: 1 },
+  { id: 'carrot', kind: 'carrot', x: 10, y: 8 },
+  { id: 'cupcake', kind: 'cupcake', x: 24, y: 24 },
+];
+
+/** The couple's pets: where each one hangs out near the barns. */
+export const PETS = [
+  { id: 'pet-dog', kind: 'dog', home: { x: 44, y: 9 } },
+  { id: 'pet-cat', kind: 'cat', home: { x: 34, y: 6 } },
+] as const;
+export type PetKind = (typeof PETS)[number]['kind'];
 
 /** The mushroom. Eat it and see. */
 export const MUSHROOM: Pickup = { id: 'mushroom', kind: 'mushroom', x: 1, y: 40 };
 
-export const PICKUPS: readonly Pickup[] = [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM];
+export const PICKUPS: readonly Pickup[] = [
+  ...GNOMES,
+  ...Object.values(QUEST_ITEMS),
+  MUSHROOM,
+  ...DECOYS,
+];
 
 /** Where the couple stands: greeting at the tent, or under the arch in wedding mode. */
 export const COUPLE_SPOTS = {

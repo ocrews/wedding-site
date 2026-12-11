@@ -18,7 +18,7 @@ import {
 import { moduleOn, readContent } from '../admin/content.js';
 import { inheritedSongStatus, readSite, readSongs, readWall, voteSong } from '../site/data.js';
 import { lookSchema } from '@wedding/schema/avatar';
-import { readCouple, readFunHint, readGhosts, readWeddingMode } from '../game/data.js';
+import { readCouple, readFunHint, readGhosts, readPets, readWeddingMode } from '../game/data.js';
 import { mayWear, playRoutes, readProgress, storedLook } from '../game/play.js';
 import type { KvStore } from '../admin/store.js';
 import { type CodeCrypto, normalizeCode } from '../household-code/codes.js';
@@ -403,6 +403,7 @@ export function guestRoutes(app: FastifyInstance, deps: GuestDeps): void {
           weddingMode: await readWeddingMode(db),
           funHint: await readFunHint(db),
           ghosts: await readGhosts(db),
+          pets: await readPets(db),
         };
       }),
     );

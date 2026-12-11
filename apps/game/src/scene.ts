@@ -16,6 +16,10 @@ import {
   type Npc,
   type Pickup,
   QUEST_ITEMS,
+  type QuestKind,
+  DECOYS,
+  PETS,
+  type PetKind,
   scatter,
   SPAWN,
   tentStart,
@@ -27,7 +31,7 @@ import {
 /** What the world needs to know about the player's progress (which pickups to show). */
 export interface WorldProgress {
   gnomes: readonly string[];
-  quests: Partial<Record<'lantern' | 'record' | 'apple', number>>;
+  quests: Partial<Record<QuestKind, number>>;
   /** Chickens already in the coop. */
   chickens?: readonly string[] | undefined;
 }
@@ -88,6 +92,8 @@ export interface SceneHooks {
   /** Start in the tent instead of at the street (households that have RSVP'd). */
   startAt?: 'tent' | undefined;
   ghosts?: GhostCharacter[] | undefined;
+  /** The pets' display names (set in admin). */
+  petNames?: Partial<Record<PetKind, string>> | undefined;
   onChicken?: ((e: ChickenEvent) => void) | undefined;
 }
 
@@ -97,6 +103,23 @@ interface LiveChicken {
   y: number;
   img: Phaser.GameObjects.Image;
   nextAt: number;
+  busy: boolean;
+}
+
+interface LivePet {
+  id: string;
+  kind: PetKind;
+  name: string;
+  img: Phaser.GameObjects.Image;
+  x: number;
+  y: number;
+  home: { x: number; y: number };
+  nextAt: number;
+  /** Following the player until this time (0 = not following). */
+  followUntil: number;
+  /** Won't notice the player again before this time. */
+  coolUntil: number;
+  stillSince: number;
   busy: boolean;
 }
 
@@ -229,6 +252,8 @@ export class WorldScene extends Phaser.Scene {
   private ghosts: LiveGhost[] = [];
   private ghostTalker: Talker | null = null;
   private reduced = false;
+  private carrying: string | null = null;
+  private pets: LivePet[] = [];
 
   constructor() {
     super('world');
@@ -475,9 +500,18 @@ export class WorldScene extends Phaser.Scene {
     // --- pickups: gnomes, quest items, the mushroom (walk onto them)
     this.canvasTexture('pk-gnome', TILE, TILE, art.gnome);
     this.canvasTexture('pk-mushroom', TILE, TILE, art.mushroom);
-    for (const k of ['lantern', 'record', 'apple'] as const)
+    for (const k of [
+      'lantern',
+      'record',
+      'apple',
+      'bone',
+      'cheese',
+      'fish',
+      'carrot',
+      'cupcake',
+    ] as const)
       this.canvasTexture(`pk-${k}`, TILE, TILE, (c) => art.questItem(c, k));
-    for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM]) {
+    for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM, ...DECOYS]) {
       const img = this.add
         .image(p.x * TILE, p.y * TILE, `pk-${p.kind}`)
         .setOrigin(0)
@@ -490,6 +524,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.createChickens();
     this.createGhosts();
+    this.createPets();
 
     // --- player
     for (const d of art.DIRS)
@@ -751,14 +786,173 @@ export class WorldScene extends Phaser.Scene {
     return this.ghostTalker;
   }
 
+  // ------------------------------------------------------------------ pets
+
+  private createPets() {
+    for (const def of PETS) {
+      for (const pose of ['walk0', 'walk1', 'sit', 'rest'] as const) {
+        const [w, h] = art.PET_SIZE[def.kind][pose];
+        this.canvasTexture(`pet-${def.kind}-${pose}`, w, h, (c) => art.pet(c, def.kind, pose));
+      }
+      const img = this.add
+        .image(def.home.x * TILE + TILE / 2, (def.home.y + 1) * TILE, `pet-${def.kind}-rest`)
+        .setOrigin(0.5, 1)
+        .setDepth(10 + def.home.y);
+      this.pets.push({
+        id: def.id,
+        kind: def.kind,
+        name: this.hooks.petNames?.[def.kind] ?? (def.kind === 'dog' ? 'The pup' : 'The cat'),
+        img,
+        x: def.home.x,
+        y: def.home.y,
+        home: { ...def.home },
+        nextAt: 0,
+        followUntil: 0,
+        coolUntil: 0,
+        stillSince: 0,
+        busy: false,
+      });
+    }
+  }
+
+  /** One step for a pet along the shortest open path to `to` (people and chickens in the way). */
+  private petStep(p: LivePet, to: { x: number; y: number }) {
+    const key = (x: number, y: number) => `${x},${y}`;
+    const blocked = (x: number, y: number) =>
+      isSolid(x, y, this.occupied) ||
+      !!this.chickenAt(x, y) ||
+      (x === this.pos.x && y === this.pos.y) ||
+      this.pets.some((o) => o !== p && o.x === x && o.y === y);
+    const prev = new Map<string, string | null>([[key(p.x, p.y), null]]);
+    const q: [number, number][] = [[p.x, p.y]];
+    let found: string | null = null;
+    for (let i = 0; i < q.length && i < 600; i++) {
+      const [x, y] = q[i]!;
+      if (Math.abs(x - to.x) + Math.abs(y - to.y) <= 1 && (x !== p.x || y !== p.y)) {
+        found = key(x, y);
+        break;
+      }
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (prev.has(key(nx, ny)) || blocked(nx, ny)) continue;
+        prev.set(key(nx, ny), key(x, y));
+        q.push([nx, ny]);
+      }
+    }
+    if (!found) return false;
+    let k = found;
+    while (prev.get(k) !== key(p.x, p.y)) k = prev.get(k)!;
+    const [nx, ny] = k.split(',').map(Number) as [number, number];
+    this.movePet(p, nx, ny);
+    return true;
+  }
+
+  private movePet(p: LivePet, x: number, y: number) {
+    if (x !== p.x) p.img.setFlipX(x < p.x);
+    p.x = x;
+    p.y = y;
+    p.busy = true;
+    p.img.setTexture(`pet-${p.kind}-walk${p.img.texture.key.endsWith('walk0') ? 1 : 0}`);
+    p.img.setDepth(10 + y);
+    this.tweens.add({
+      targets: p.img,
+      x: x * TILE + TILE / 2,
+      y: (y + 1) * TILE,
+      duration: 230,
+      onComplete: () => {
+        p.busy = false;
+        p.stillSince = this.time.now;
+      },
+    });
+  }
+
+  private updatePets(time: number) {
+    for (const p of this.pets) {
+      if (p.busy) continue;
+      // Sit after a moment still; curl up after a while.
+      const still = time - p.stillSince;
+      const pose = still > 9000 ? 'rest' : still > 1200 ? 'sit' : null;
+      if (pose && !p.img.texture.key.endsWith(pose)) p.img.setTexture(`pet-${p.kind}-${pose}`);
+      if (time < p.nextAt || this.hooks.controls.locked) continue;
+      const d = Math.abs(p.x - this.pos.x) + Math.abs(p.y - this.pos.y);
+      // Coming close: the dog always tags along for a bit; the cat only sometimes (he's a cat).
+      if (!p.followUntil && d <= 3 && time >= p.coolUntil) {
+        if (p.kind === 'dog' || Math.random() < 0.5) p.followUntil = time + 10_000;
+        else p.coolUntil = time + 15_000;
+      }
+      if (p.followUntil && time > p.followUntil) {
+        p.followUntil = 0;
+        p.coolUntil = time + 20_000;
+      }
+      p.nextAt = time + (p.followUntil ? 260 : 1800 + Math.random() * 2500);
+      if (p.followUntil) {
+        if (d > 1) this.petStep(p, this.pos);
+        continue;
+      }
+      const fromHome = Math.abs(p.x - p.home.x) + Math.abs(p.y - p.home.y);
+      if (fromHome > 3) {
+        p.nextAt = time + 300;
+        if (!this.petStep(p, p.home)) {
+          // Truly stuck: pop home (rare; e.g. boxed in by guests).
+          p.x = p.home.x;
+          p.y = p.home.y;
+          p.img.setPosition(p.x * TILE + TILE / 2, (p.y + 1) * TILE);
+        }
+      } else if (Math.random() < 0.35) {
+        const dirs = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const;
+        const [dx, dy] = dirs[Math.floor(Math.random() * 4)]!;
+        const nx = p.x + dx;
+        const ny = p.y + dy;
+        if (
+          Math.abs(nx - p.home.x) + Math.abs(ny - p.home.y) <= 3 &&
+          !isSolid(nx, ny, this.occupied) &&
+          !this.chickenAt(nx, ny) &&
+          !(nx === this.pos.x && ny === this.pos.y)
+        )
+          this.movePet(p, nx, ny);
+      }
+    }
+  }
+
+  /** A pet right next to the player, as a talker. */
+  private petNearby(): Talker | null {
+    const p = this.pets.find((q) => Math.abs(q.x - this.pos.x) + Math.abs(q.y - this.pos.y) === 1);
+    if (!p) return null;
+    return { id: p.id, name: p.name, x: p.x, y: p.y, topic: 'pet', kind: 'pet' };
+  }
+
   /** Show only pickups that are still there for this player. */
   private refreshPickups() {
     for (const { p, img } of this.pickups.values()) {
       let show = true;
       if (p.kind === 'gnome') show = !this.progress.gnomes.includes(p.id);
-      else if (p.kind !== 'mushroom') show = this.progress.quests[p.kind] === 1;
+      else if (DECOYS.some((d) => d.id === p.id))
+        show = this.progress.quests.cheese === 1 && this.carrying !== p.id;
+      else if (p.kind !== 'mushroom') show = this.progress.quests[p.kind as QuestKind] === 1;
       img.setVisible(show);
     }
+  }
+
+  /** The food the player is carrying for the cat (not the cheese), if any. */
+  carried() {
+    return this.carrying;
+  }
+
+  /** The cat refused it: it goes back where it was found. */
+  dropCarried() {
+    this.carrying = null;
+    this.refreshPickups();
   }
 
   setProgress(p: WorldProgress) {
@@ -776,6 +970,11 @@ export class WorldScene extends Phaser.Scene {
   private checkPickup() {
     for (const { p, img } of this.pickups.values()) {
       if (!img.visible || p.x !== this.pos.x || p.y !== this.pos.y) continue;
+      if (DECOYS.some((d) => d.id === p.id)) {
+        // One food at a time: whatever you were carrying goes back where you found it.
+        this.carrying = p.id;
+        this.refreshPickups();
+      }
       if (p.kind !== 'mushroom') img.setVisible(false);
       chip.sfx('pickup');
       this.tweens.add({ targets: this.player, y: this.player.y - 3, duration: 90, yoyo: true });
@@ -869,6 +1068,7 @@ export class WorldScene extends Phaser.Scene {
   private nearby(): Talker | null {
     return (
       this.faced() ??
+      this.petNearby() ??
       this.ghostNearby() ??
       this.talkers.find((n) => Math.abs(n.x - this.pos.x) + Math.abs(n.y - this.pos.y) === 1) ??
       null
@@ -883,7 +1083,9 @@ export class WorldScene extends Phaser.Scene {
     }
     this.hintIcon.setVisible(!!n);
     const ghost = n?.kind === 'ghost' ? this.ghosts.find((g) => `ghost-${g.i}` === n.id) : null;
+    const pet = n?.kind === 'pet' ? this.pets.find((q) => q.id === n.id) : null;
     if (ghost) this.hintIcon.setPosition(ghost.x, ghost.y - 25);
+    else if (pet) this.hintIcon.setPosition(pet.img.x, pet.img.y - pet.img.height - 3);
     else if (n)
       this.hintIcon.setPosition(
         n.x * TILE + TILE / 2,
@@ -907,8 +1109,9 @@ export class WorldScene extends Phaser.Scene {
   override update(time: number, delta: number) {
     this.updateTrip();
     this.updateChickens(time, delta);
+    this.updatePets(time);
     this.updateGhosts(time, delta);
-    if (this.ghosts.length && !this.moving) this.updateHint();
+    if (!this.moving) this.updateHint();
     const ctl = this.hooks.controls;
     if (ctl.action) {
       ctl.action = false;

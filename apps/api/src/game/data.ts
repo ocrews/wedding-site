@@ -8,7 +8,7 @@ import {
   lookSchema,
   WEDDING_OUTFITS,
 } from '@wedding/schema/avatar';
-import { FUN_HINT_DEFAULT } from '@wedding/schema/game';
+import { FUN_HINT_DEFAULT, type Pets, PETS_DEFAULT, petsSchema } from '@wedding/schema/game';
 
 /** A stored look, upgraded to the current shape (null if it isn't a valid look). */
 export const storedLook = (v: unknown) => {
@@ -61,4 +61,11 @@ export async function readGhosts(db: Db): Promise<Ghost[]> {
   const [row] = await db.select().from(gameSettings).where(eq(gameSettings.key, 'ghosts'));
   const parsed = ghostsSchema.safeParse(row?.value);
   return parsed.success ? parsed.data : GHOSTS_DEFAULT;
+}
+
+/** The pets' names and sayings, or placeholders until admin sets them. */
+export async function readPets(db: Db): Promise<Pets> {
+  const [row] = await db.select().from(gameSettings).where(eq(gameSettings.key, 'pets'));
+  const parsed = petsSchema.safeParse(row?.value);
+  return parsed.success ? parsed.data : PETS_DEFAULT;
 }

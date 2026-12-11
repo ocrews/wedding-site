@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  BADGE_IDS,
+  BADGES,
   formatScore,
   GAME_IDS,
   GAMES,
@@ -73,6 +75,17 @@ export function Backpack({
           <li key={u} className="flex justify-between gap-2">
             <span>{progress.unlocked.includes(u) ? `✓ ${UNLOCKS[u].name}` : '🔒 ???'}</span>
             <span className="text-right text-xs text-muted">{UNLOCKS[u].how}</span>
+          </li>
+        ))}
+      </ul>
+      <h3 className="mt-4 text-xs uppercase tracking-widest text-muted">Badges</h3>
+      <ul className="mt-1 flex flex-col gap-1 text-sm">
+        {BADGE_IDS.map((b) => (
+          <li key={b} className="flex justify-between gap-2">
+            <span>
+              {(progress.quests[BADGES[b].quest] ?? 0) >= 3 ? `🏅 ${BADGES[b].name}` : '🔒 ???'}
+            </span>
+            <span className="text-right text-xs text-muted">{BADGES[b].how}</span>
           </li>
         ))}
       </ul>
