@@ -222,27 +222,40 @@ export function deadTree(c: Ctx, w: number, h: number, seed: number) {
   const H = h * 16;
   const r = rng(seed * 13 + 5);
   const cx = Math.floor(W / 2);
-  px(c, cx - 2, H / 2, PAL.deadBark, 4, H / 2 - 2);
-  px(c, cx + 1, H / 2, PAL.deadBarkDark, 1, H / 2 - 2);
+  const base = Math.floor(H / 2);
+  px(c, cx - 2, base, PAL.deadBark, 4, H - base - 2);
+  px(c, cx + 1, base, PAL.deadBarkDark, 1, H - base - 2);
   px(c, cx - 4, H - 3, PAL.deadBark, 2, 1);
   px(c, cx + 2, H - 3, PAL.deadBark, 2, 1);
-  // branches: a few forks climbing up and out
+  // branches climb up and out; remember points along them for the leaves
+  const twigs: [number, number][] = [];
   const branch = (x: number, y: number, dx: number, len: number) => {
     for (let i = 0; i < len; i++) {
-      px(c, x + dx * i, y - i, i < len / 2 ? PAL.deadBark : PAL.deadBarkDark, i < 2 ? 2 : 1, 1);
-      if (i === Math.floor(len / 2)) px(c, x + dx * i - dx * 2, y - i - 2, PAL.deadBarkDark, 1, 2);
+      const bx = x + dx * Math.round(i * 0.8);
+      px(c, bx, y - i, i < len / 2 ? PAL.deadBark : PAL.deadBarkDark, i < 3 ? 2 : 1, 1);
+      if (i > 3 && i % 3 === 0) twigs.push([bx, y - i]);
     }
+    const tx = x + dx * Math.round((len - 1) * 0.8);
+    px(c, tx + dx, y - len, PAL.deadBarkDark, 1, 1);
+    twigs.push([tx + dx, y - len]);
+    // a side twig
+    const m = Math.floor(len / 2);
+    const sx = x + dx * Math.round(m * 0.8);
+    px(c, sx - dx, y - m - 1, PAL.deadBarkDark, 1, 1);
+    px(c, sx - dx * 2, y - m - 2, PAL.deadBarkDark, 1, 1);
+    twigs.push([sx - dx * 2, y - m - 2]);
   };
-  branch(cx - 1, H / 2, -1, 9 + Math.floor(r() * 3));
-  branch(cx, H / 2 - 2, 1, 10 + Math.floor(r() * 3));
-  px(c, cx - 1, H / 2 - 9, PAL.deadBark, 2, 9);
-  px(c, cx, H / 2 - 12, PAL.deadBarkDark, 1, 3);
-  // sparse leaf clumps
-  for (let i = 0; i < 3; i++) {
-    const x = 5 + Math.floor(r() * (W - 12));
-    const y = 3 + Math.floor(r() * (H / 2 - 6));
-    ellipse(c, x, y, 2, 1, PAL.leafOlive);
+  branch(cx - 1, base, -1, 11 + Math.floor(r() * 3));
+  branch(cx, base - 2, 1, 12 + Math.floor(r() * 3));
+  px(c, cx - 1, base - 10, PAL.deadBark, 2, 10);
+  px(c, cx, base - 13, PAL.deadBarkDark, 1, 3);
+  twigs.push([cx, base - 13]);
+  // leaf clumps clinging to the twigs (thin, olive, a little green)
+  for (const [x, y] of twigs) {
+    if (r() < 0.2) continue;
+    ellipse(c, x, y, 2 + Math.floor(r() * 2), 1 + Math.floor(r() * 2), PAL.leafOlive);
     px(c, x - 1, y - 1, PAL.leafOliveLight, 2, 1);
+    if (r() < 0.5) px(c, x + 1, y + 1, PAL.leafMid, 1, 1);
   }
   outline(c);
   shadowUnder(c, cx, H - 2, 6);

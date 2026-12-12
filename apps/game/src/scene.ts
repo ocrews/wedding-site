@@ -335,7 +335,18 @@ export class WorldScene extends Phaser.Scene {
       tiles('c', art.chair);
       tiles('l', art.logBench);
       each('T', (c, g) => art.tree(c, g.w, g.h, g.x * 7 + g.y));
-      each('Y', (c, g) => art.deadTree(c, g.w, g.h, g.x * 7 + g.y));
+      // Old trees are 2×2 each; ones that touch still draw as separate trees.
+      for (const g of components('Y')) {
+        const left = new Set(g.tiles.map(([x, y]) => `${x},${y}`));
+        for (const [x, y] of [...g.tiles].sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
+          if (!left.has(`${x},${y}`)) continue;
+          for (const k of [`${x},${y}`, `${x + 1},${y}`, `${x},${y + 1}`, `${x + 1},${y + 1}`])
+            left.delete(k);
+          stamp(ctx, x * TILE, y * TILE, 2 * TILE, 2 * TILE, (c) =>
+            art.deadTree(c, 2, 2, x * 7 + y),
+          );
+        }
+      }
     });
     this.add.image(0, 0, 'world').setOrigin(0);
 
