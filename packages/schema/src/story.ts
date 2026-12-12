@@ -59,10 +59,18 @@ export const storySettingsSchema = z.object({
   /** Set by the server when the full video is uploaded. */
   videoId: z.uuid().optional(),
   videoBytes: z.number().int().positive().optional(),
+  /** Set by the server when the intro film (the theatre opening) is uploaded. */
+  filmId: z.uuid().optional(),
+  filmBytes: z.number().int().positive().optional(),
 });
 export type StorySettings = z.infer<typeof storySettingsSchema>;
-/** What admin may edit (the video fields are the server's). */
-export const storySettingsInput = storySettingsSchema.omit({ videoId: true, videoBytes: true });
+/** What admin may edit (the video and film fields are the server's). */
+export const storySettingsInput = storySettingsSchema.omit({
+  videoId: true,
+  videoBytes: true,
+  filmId: true,
+  filmBytes: true,
+});
 export type StoryClosing = Pick<StorySettings, 'heading' | 'names' | 'line'>;
 
 /** A transcript turned into timed captions over `duration` seconds. */
@@ -104,6 +112,8 @@ export interface Story {
   transcript: string;
   /** Video mode with an uploaded video (served by the API). */
   fullVideo: boolean;
+  /** An intro film is uploaded: it opens the story (after a tap, so it plays with sound). */
+  film: boolean;
   /** Test households and Simple-mode households never have to watch. */
   exempt: boolean;
   simpleMode: boolean;

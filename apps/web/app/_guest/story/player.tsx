@@ -8,11 +8,15 @@ import { drawRoom, PAGE_H, PAGE_W, ROOM_H, ROOM_W, SCENES } from './scenes';
 /**
  * "Our story" (ADR-0015): an old man by the fire reads a short book, page by page (8-bit scenes
  * or clips), or introduces the couple's own video, then a closing card and the two RSVP buttons.
+ * With an intro film uploaded (ADR-0018), a "take your seat" card starts the film with sound and
+ * the film replaces the old man; the couple's video then fades up from black.
  * Captions are always on; pause is allowed; there is no skip when it's the first watch. Motion is
  * slow and nothing flashes; with reduced motion the art is still and the captions appear at once.
  */
 
 type Step =
+  | { kind: 'seat' }
+  | { kind: 'film' }
   | { kind: 'page'; i: number }
   | { kind: 'intro' }
   | { kind: 'video' }
@@ -100,6 +104,29 @@ function Typed({ text, elapsed, reduced }: { text: string; elapsed: number; redu
   );
 }
 
+/** A silent-film title card: white on black, a double rule with corner flourishes, grain and a
+ * gentle projector flicker (still with reduced motion; see .silent-card in globals.css). */
+function SilentCard({ children }: { children: React.ReactNode }) {
+  const corner = 'pointer-events-none absolute h-8 w-8 border-[#ecebe4] sm:h-12 sm:w-12';
+  return (
+    <div className="silent-card relative mx-auto w-full max-w-3xl px-6 py-12 text-center font-body text-[#ecebe4] sm:px-14 sm:py-16">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-2 border-2 border-[#ecebe4]"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-4 border border-[#ecebe4]/60"
+      />
+      <span aria-hidden className={`${corner} left-5 top-5 rounded-tl-3xl border-l border-t`} />
+      <span aria-hidden className={`${corner} right-5 top-5 rounded-tr-3xl border-r border-t`} />
+      <span aria-hidden className={`${corner} bottom-5 left-5 rounded-bl-3xl border-b border-l`} />
+      <span aria-hidden className={`${corner} bottom-5 right-5 rounded-br-3xl border-b border-r`} />
+      <div className="silent-glow relative">{children}</div>
+    </div>
+  );
+}
+
 export interface StoryPlayerProps {
   story: Story;
   /** First watch (the gate): no closing until the end. Rewatch: close any time. */
@@ -124,17 +151,20 @@ export function StoryPlayer({
   onClose,
 }: StoryPlayerProps) {
   const reduced = useReducedMotion();
-  const steps = useMemo<Step[]>(
-    () =>
-      story.mode === 'video' && story.fullVideo
-        ? [{ kind: 'intro' }, { kind: 'video' }, { kind: 'closing' }, { kind: 'choices' }]
-        : [
-            ...story.pages.map((_, i) => ({ kind: 'page' as const, i })),
-            { kind: 'closing' },
-            { kind: 'choices' },
-          ],
-    [story],
-  );
+  const steps = useMemo<Step[]>(() => {
+    const video = story.mode === 'video' && story.fullVideo;
+    const middle: Step[] = video
+      ? story.film
+        ? [{ kind: 'video' }]
+        : [{ kind: 'intro' }, { kind: 'video' }]
+      : story.pages.map((_, i) => ({ kind: 'page' as const, i }));
+    return [
+      ...(story.film ? [{ kind: 'seat' } as Step, { kind: 'film' } as Step] : []),
+      ...middle,
+      { kind: 'closing' },
+      { kind: 'choices' },
+    ];
+  }, [story]);
   const [at, setAt] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -143,13 +173,14 @@ export function StoryPlayer({
   const [finished, setFinished] = useState(false);
   const [cue, setCue] = useState('');
   const [videoLength, setVideoLength] = useState(120);
+  const [videoShown, setVideoShown] = useState(false);
   const elapsedRef = useRef(0);
   const chip = useRef<Chip | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const step = steps[at]!;
   const page = step.kind === 'page' ? story.pages[step.i]! : null;
-  const isVideo = step.kind === 'video' || !!page?.video;
+  const isVideo = step.kind === 'video' || step.kind === 'film' || !!page?.video;
   const last = steps.length - 1;
 
   // Reaching the closing card (or reading the text version) counts as watched.
@@ -191,7 +222,7 @@ export function StoryPlayer({
     durationRef.current = duration;
   }, [duration]);
   useEffect(() => {
-    if (paused || asText || step.kind === 'choices') return;
+    if (paused || asText || step.kind === 'choices' || step.kind === 'seat') return;
     let raf = 0;
     let prev = performance.now();
     const tick = (now: number) => {
@@ -210,10 +241,11 @@ export function StoryPlayer({
   useEffect(() => {
     const v = video.current;
     if (!v) return;
+    if (step.kind === 'seat') return v.pause();
     v.muted = !sound;
     if (paused || asText) v.pause();
     else void v.play().catch(() => {});
-  }, [paused, sound, asText, at]);
+  }, [paused, sound, asText, at, step.kind]);
 
   // Fireside tune: only with sound on, while playing, and never over a video's own audio.
   const music = sound && !paused && !asText && !isVideo;
@@ -221,6 +253,18 @@ export function StoryPlayer({
     chip.current?.setEnabled(music);
   }, [music]);
   useEffect(() => () => chip.current?.stop(), []);
+
+  /** "Take your seat": start the film inside the tap, so browsers allow its sound. */
+  const takeSeat = (withSound: boolean) => {
+    if (withSound && !chip.current) chip.current = new Chip(FIRESIDE);
+    const v = video.current;
+    if (v) {
+      v.muted = !withSound;
+      void v.play().catch(() => {});
+    }
+    setSound(withSound);
+    next();
+  };
 
   const toggleSound = () => {
     const on = !sound;
@@ -308,6 +352,47 @@ export function StoryPlayer({
         </button>
       </div>
     );
+  } else if (step.kind === 'seat' || step.kind === 'film') {
+    body = (
+      <figure className="relative mx-auto w-full max-w-5xl overflow-hidden bg-black shadow-2xl">
+        <video
+          ref={video}
+          key="film"
+          src={`${videoBase}/film`}
+          playsInline
+          preload="auto"
+          muted={!sound}
+          onEnded={next}
+          aria-label="A silent-era picture palace: the projectionist cranks, the curtains part"
+          className="block aspect-video w-full bg-black object-contain"
+        />
+        {step.kind === 'seat' && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black p-3">
+            <SilentCard>
+              <p className="text-sm italic tracking-[0.12em] sm:text-lg">— The Picture Palace —</p>
+              <p className="my-3 text-2xl font-bold uppercase tracking-[0.06em] sm:my-5 sm:text-5xl">
+                Kindly take your seat
+              </p>
+              <button
+                type="button"
+                data-autofocus
+                onClick={() => takeSeat(true)}
+                className="silent-stamp mt-2 rounded px-6 py-3 text-base font-bold uppercase tracking-[0.14em] sm:text-lg"
+              >
+                ▶ Begin the picture
+              </button>
+              <button
+                type="button"
+                onClick={() => takeSeat(false)}
+                className="mt-3 block w-full text-sm italic text-[#ecebe4]/70 underline underline-offset-4 hover:text-[#ecebe4]"
+              >
+                or watch without sound
+              </button>
+            </SilentCard>
+          </div>
+        )}
+      </figure>
+    );
   } else if (step.kind === 'page' && page && page.scene === 'fireside' && !page.video) {
     body = (
       <figure className="relative mx-auto w-full max-w-3xl overflow-hidden rounded-card border-4 border-[#4f311a] shadow-2xl">
@@ -335,6 +420,39 @@ export function StoryPlayer({
         />
         <figcaption className="absolute inset-x-3 bottom-3 rounded-lg border-2 border-[#c9a56b] bg-[#1a1210]/90 px-4 py-3 text-left font-accent text-sm text-[#f5eedb] sm:text-lg">
           <Typed text={story.introLine} elapsed={elapsed} reduced={reduced} />
+        </figcaption>
+      </figure>
+    );
+  } else if (step.kind === 'video' && story.film) {
+    // After the film: the couple's video fades up from black, no book frame.
+    body = (
+      <figure className="mx-auto w-full max-w-5xl bg-black shadow-2xl">
+        <video
+          ref={video}
+          key="full"
+          src={`${videoBase}/full`}
+          playsInline
+          autoPlay
+          muted={!sound}
+          preload="auto"
+          onEnded={next}
+          onPlaying={() => setVideoShown(true)}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setVideoLength(d);
+          }}
+          onTimeUpdate={(e) => {
+            const t = e.currentTarget.currentTime;
+            setCue(cues.find((c) => t >= c.start && t < c.end)?.text ?? ' ');
+          }}
+          style={{ opacity: videoShown || reduced ? 1 : 0 }}
+          className="block aspect-video w-full bg-black object-contain transition-opacity duration-[1500ms] ease-in"
+        />
+        <figcaption
+          aria-live="polite"
+          className="min-h-14 px-2 pt-3 text-center font-body text-base italic text-[#ecebe4] sm:text-lg"
+        >
+          {cue.trim()}
         </figcaption>
       </figure>
     );
@@ -408,47 +526,46 @@ export function StoryPlayer({
       </figure>
     );
   } else {
-    // Closing card, then the two buttons.
+    // Closing card, then the two buttons: a silent-film title card.
     body = (
-      <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-5 rounded-card border-2 border-[#c9a56b] bg-[#1a1210] px-6 py-10 text-center text-[#f5eedb] shadow-2xl">
-        <span aria-hidden className="text-3xl">
-          🕯️
-        </span>
+      <SilentCard>
         {closing.names ? (
           <>
-            <p className="font-accent text-xs uppercase tracking-[0.3em] text-[#c9a56b]">
-              {closing.heading}
+            <p className="text-sm italic tracking-[0.12em] sm:text-lg">— {closing.heading} —</p>
+            <p className="my-3 font-display text-4xl leading-tight sm:my-5 sm:text-6xl">
+              {closing.names}
             </p>
-            <p className="font-display text-4xl leading-tight sm:text-5xl">{closing.names}</p>
-            {closing.line && <p className="max-w-md text-lg text-[#d8ccb0]">{closing.line}</p>}
+            {closing.line && (
+              <p className="mx-auto max-w-md text-base italic sm:text-xl">{closing.line}</p>
+            )}
           </>
         ) : (
-          <p className="font-display text-4xl">Thanks for listening</p>
+          <p className="text-3xl font-bold uppercase tracking-[0.06em] sm:text-5xl">The End</p>
         )}
         {step.kind === 'choices' && (
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
             <button
               type="button"
               data-autofocus
-              className={`${btn} bg-accent text-on-accent`}
+              className="silent-stamp rounded px-5 py-3 text-base font-bold uppercase tracking-[0.12em]"
               onClick={() => onClose('rsvp')}
             >
               {responded ? 'Edit RSVP' : 'RSVP'}
             </button>
             <a
               href={funHref}
-              className={`${btn} border-2 border-accent text-accent`}
+              className="rounded border-2 border-[#ecebe4] px-5 py-3 text-base font-bold uppercase tracking-[0.12em] text-[#ecebe4] hover:bg-white/10"
               onClick={() => onClose('fun')}
             >
               {responded ? 'Play' : 'RSVP (the fun way)'}
             </a>
           </div>
         )}
-      </div>
+      </SilentCard>
     );
   }
 
-  const dots = steps.filter((s) => s.kind !== 'choices');
+  const dots = steps.filter((s) => s.kind !== 'choices' && s.kind !== 'seat');
   return (
     <div
       ref={dialog}
@@ -458,7 +575,9 @@ export function StoryPlayer({
       onKeyDown={onKey}
       className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#0b0806] text-[#f5eedb]"
       style={{
-        background: 'radial-gradient(ellipse at 50% 40%, #3a2416 0%, #0b0806 75%)',
+        background: story.film
+          ? '#000'
+          : 'radial-gradient(ellipse at 50% 40%, #3a2416 0%, #0b0806 75%)',
       }}
     >
       <div className="flex items-center gap-2 px-4 py-3">
@@ -484,7 +603,7 @@ export function StoryPlayer({
 
       <div className="flex flex-1 flex-col justify-center gap-4 px-3 pb-4 sm:px-6">
         {body}
-        {!sound && step.kind !== 'choices' && !asText && (
+        {!sound && step.kind !== 'choices' && step.kind !== 'seat' && !asText && (
           <button
             type="button"
             data-autofocus
@@ -498,7 +617,7 @@ export function StoryPlayer({
 
       {!asText && (
         <div className="flex items-center justify-center gap-4 border-t border-white/10 px-4 py-3">
-          {step.kind !== 'choices' && step.kind !== 'closing' && (
+          {step.kind !== 'choices' && step.kind !== 'closing' && step.kind !== 'seat' && (
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}

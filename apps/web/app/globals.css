@@ -345,3 +345,97 @@ body {
     animation: none;
   }
 }
+
+/* Silent-film title cards in the story (ADR-0018): white on black, grain, vignette, flicker. */
+.silent-card {
+  background:
+    radial-gradient(
+      ellipse at center,
+      rgb(255 255 255 / 0.07) 0%,
+      transparent 55%,
+      rgb(0 0 0 / 0.7) 100%
+    ),
+    #050505;
+  isolation: isolate;
+}
+.silent-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: silent-grain 0.5s steps(4) infinite;
+}
+.silent-glow {
+  text-shadow:
+    0 0 6px rgb(255 255 240 / 0.35),
+    0 0 1px #fff;
+  animation: silent-flicker 3.2s steps(1) infinite;
+}
+.silent-stamp {
+  background: #ecebe4;
+  color: #050505;
+  box-shadow:
+    3px 3px 0 rgb(236 235 228 / 0.35),
+    inset 0 -2px 0 rgb(0 0 0 / 0.25);
+  text-shadow: none;
+}
+.silent-stamp:hover {
+  filter: brightness(1.08);
+}
+.silent-stamp:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 rgb(236 235 228 / 0.35);
+}
+@keyframes silent-grain {
+  0% {
+    background-position: 0 0;
+  }
+  25% {
+    background-position: -40px 25px;
+  }
+  50% {
+    background-position: 30px -50px;
+  }
+  75% {
+    background-position: -15px 60px;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+@keyframes silent-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  13% {
+    opacity: 1;
+  }
+  47% {
+    opacity: 0.93;
+  }
+  48% {
+    opacity: 1;
+  }
+  71% {
+    opacity: 0.86;
+  }
+  72% {
+    opacity: 0.97;
+  }
+  73% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .silent-card::after,
+  .silent-glow {
+    animation: none;
+  }
+}

@@ -135,6 +135,18 @@ export default async function Home() {
               tonight.
             </span>
             <span>Printed with love under canvas · {monogram(title)}</span>
+            <span className="not-italic">
+              Intro film: 3D models by ItsKrish7, fisherfx.pro, sedayuzlu and adiko1889 (
+              <a
+                href="https://creativecommons.org/licenses/by/4.0/"
+                className="underline underline-offset-2"
+                rel="license noopener"
+                target="_blank"
+              >
+                CC BY 4.0
+              </a>
+              ) · Music: “Kitten on the Keys,” Zez Confrey, 1921
+            </span>
             <ReportProblem />
             <SiteGnome />
           </footer>
