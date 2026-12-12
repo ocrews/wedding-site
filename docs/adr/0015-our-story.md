@@ -48,3 +48,14 @@ older guests skip straight to a plain RSVP form.
 - Clearing site data or private browsing shows it again.
 - Real video files live only in R2; staging/production need the photo bucket configured first.
 - A browser must support the uploaded codec; H.264 MP4 (what phones export) plays everywhere.
+
+## Update: the cinema intro (v2)
+
+The story now opens in an old movie theatre, drawn as a 1930s sepia cartoon (vector SVG, original
+art): a showman cranks a projector for about five seconds while red velvet curtains part, the lamp
+comes on, and the view follows the beam and zooms into the screen. The couple's video plays on that
+screen; until it is uploaded, the story pages play there instead, redrawn in the same cartoon style,
+with captions shown as silent-film title cards. The 8-bit fireside room and pages are retired.
+Sound (once the guest turns it on) is a projector clatter during the intro and an old-time piano,
+both synthesised with Web Audio. Still mandatory once per household; no flashing; with reduced
+motion the intro is a two-second still frame.
