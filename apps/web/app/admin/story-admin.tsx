@@ -358,7 +358,7 @@ export function StoryAdmin() {
               checked={form.mode === 'pages'}
               onChange={() => set('mode', 'pages')}
             />
-            The 8-bit pages
+            The story pages (cartoon scenes)
           </label>
           <label className="flex items-center gap-2">
             <input
@@ -380,7 +380,7 @@ export function StoryAdmin() {
                 </span>
               ) : (
                 <span className="text-rave">
-                  No video yet: guests see the 8-bit pages until there is one.
+                  No video yet: guests see the cartoon story pages until there is one.
                 </span>
               )}
               <VideoPicker
@@ -393,7 +393,7 @@ export function StoryAdmin() {
                 <button
                   className={quiet}
                   onClick={() =>
-                    window.confirm('Remove the video? Guests will see the 8-bit pages.') &&
+                    window.confirm('Remove the video? Guests will see the cartoon story pages.') &&
                     act(() => api('/story/video', 'DELETE'))
                   }
                 >
