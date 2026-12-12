@@ -15,7 +15,7 @@ export type EmoteKind = (typeof EMOTES)[number][0];
 
 // Gazette-style controls: framed plates and brass-rimmed knobs (no emoji).
 const pill =
-  'border-[1.5px] border-accent bg-[#132017]/95 px-3.5 py-2 font-body text-xs font-bold uppercase tracking-[0.12em] text-text shadow-[2px_3px_0_rgba(0,0,0,.5)] outline outline-1 -outline-offset-[5px] outline-accent/50';
+  'border-[1.5px] border-accent bg-[#132017]/95 px-3.5 py-2 [font-family:'Old_Standard_TT',Georgia,serif] text-xs font-bold uppercase tracking-[0.12em] text-text shadow-[2px_3px_0_rgba(0,0,0,.5)] outline outline-1 -outline-offset-[5px] outline-accent/50';
 const icon =
   'flex h-11 w-11 items-center justify-center rounded-full border-[2.5px] border-[#c9a95e] bg-[radial-gradient(circle_at_35%_30%,#2a3b2e,#0f1812_70%)] text-accent shadow-[0_0_0_2px_#3b2f15,2px_3px_0_rgba(0,0,0,.55)] active:translate-y-px';
 
