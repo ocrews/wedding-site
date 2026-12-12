@@ -263,6 +263,56 @@ describe.skipIf(!TEST_DATABASE_URL)('our story (real Postgres, files on disk)', 
     });
   });
 
+  it('the intro film: uploads, streams privately to signed-in guests, survives settings saves', async () => {
+    const film = fakeMp4(4096);
+    const start = await send('POST', '/admin/story/uploads', {
+      target: 'film',
+      bytes: film.length,
+    });
+    const { uploadId } = start.json();
+    expect(
+      (
+        await send('PUT', `/admin/story/uploads/${uploadId}/0`, film, admin, {
+          'content-type': 'application/octet-stream',
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect((await send('POST', `/admin/story/uploads/${uploadId}/complete`, {})).statusCode).toBe(
+      200,
+    );
+    const adm = (await get('/admin/story', admin)).json();
+    expect(adm.settings).toMatchObject({ hasFilm: true, filmBytes: film.length, hasVideo: false });
+    // Saving the other settings keeps the film.
+    await send('PUT', '/admin/story/settings', {
+      version: adm.version,
+      settings: {
+        mode: 'pages',
+        heading: 'x',
+        names: '',
+        line: '',
+        introLine: 'Hi',
+        transcript: '',
+      },
+    });
+
+    const a = await household('Bea');
+    expect((await get('/guest/story', a.cookies)).json()).toMatchObject({
+      film: true,
+      mode: 'pages',
+    });
+    const r = await get('/guest/story/video/film', a.cookies, { range: 'bytes=0-15' });
+    expect(r.statusCode).toBe(206);
+    expect(r.headers['cache-control']).toBe('private, no-store');
+    expect(r.headers['content-range']).toBe(`bytes 0-15/${film.length}`);
+    expect((await app.inject({ method: 'GET', url: '/guest/story/video/film' })).statusCode).toBe(
+      401,
+    );
+
+    expect((await send('DELETE', '/admin/story/film', undefined)).statusCode).toBe(204);
+    expect((await get('/guest/story', a.cookies)).json()).toMatchObject({ film: false });
+    expect((await get('/guest/story/video/film', a.cookies)).statusCode).toBe(404);
+  });
+
   it('a page clip: only MP4s, and the page plays it until removed', async () => {
     const pages = (await get('/admin/story', admin)).json().pages;
     const pid = pages[2].id;

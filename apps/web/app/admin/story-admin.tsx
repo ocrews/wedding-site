@@ -33,6 +33,8 @@ interface Settings {
   transcript: string;
   hasVideo: boolean;
   videoBytes?: number;
+  hasFilm: boolean;
+  filmBytes?: number;
 }
 interface AdminStory {
   settings: Settings;
@@ -320,6 +322,7 @@ export function StoryAdmin() {
     introLine: form.introLine,
     transcript: form.transcript,
     fullVideo: data.settings.hasVideo,
+    film: data.settings.hasFilm,
     exempt: true,
     simpleMode: false,
   };
@@ -347,6 +350,40 @@ export function StoryAdmin() {
           {error}
         </p>
       )}
+
+      <section className={`${card} flex flex-col gap-3`}>
+        <h3 className="font-display text-xl">Intro film</h3>
+        <p className="text-xs text-muted">
+          The theatre opening. Guests tap “Begin the picture” so it plays with sound, then your
+          video (or the pages) follows. With a film, the old man by the fire is skipped.
+        </p>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {data.settings.hasFilm ? (
+            <span className="text-moss">
+              🎞️ Film uploaded
+              {data.settings.filmBytes ? ` (${mb(data.settings.filmBytes)})` : ''}
+            </span>
+          ) : (
+            <span className="text-muted">No film: the story opens as before.</span>
+          )}
+          <VideoPicker
+            label={data.settings.hasFilm ? 'Replace film' : 'Upload film (MP4)'}
+            target="film"
+            onDone={reload}
+            onError={setError}
+          />
+          {data.settings.hasFilm && (
+            <button
+              className={quiet}
+              onClick={() =>
+                window.confirm('Remove the intro film?') && act(() => api('/story/film', 'DELETE'))
+              }
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      </section>
 
       <section className={`${card} flex flex-col gap-3`}>
         <h3 className="font-display text-xl">What plays</h3>

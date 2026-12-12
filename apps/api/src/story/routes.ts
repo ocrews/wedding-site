@@ -90,16 +90,18 @@ export async function readStory(db: Db, householdId: string): Promise<Story> {
     introLine: settings.introLine,
     transcript: settings.transcript,
     fullVideo,
+    film: !!settings.filmId,
     exempt: !!h?.isTest || !!h?.simpleMode,
     simpleMode: !!h?.simpleMode,
   };
 }
 
-/** Where a video lives: a page's clip, or the full video. */
+/** Where a video lives: a page's clip, the full video, or the intro film. */
 async function videoKey(db: Db, id: string) {
-  if (id === 'full') {
+  if (id === 'full' || id === 'film') {
     const { settings } = await readStorySettings(db);
-    return settings.videoId ? clipKey(settings.videoId) : null;
+    const objectId = id === 'full' ? settings.videoId : settings.filmId;
+    return objectId ? clipKey(objectId) : null;
   }
   if (!z.uuid().safeParse(id).success) return null;
   const [p] = await db
@@ -187,7 +189,7 @@ export function storyGuestRoutes(
 }
 
 interface Upload {
-  target: 'full' | string;
+  target: 'full' | 'film' | string;
   key: string;
   objectId: string;
   storageId: string;
@@ -242,7 +244,7 @@ export function adminStoryRoutes(app: FastifyInstance, db: Db, storage: PhotoSto
         db.select({ n: count() }).from(households).where(eq(households.isTest, false)),
       ]);
       return {
-        settings: { ...settings, hasVideo: !!settings.videoId },
+        settings: { ...settings, hasVideo: !!settings.videoId, hasFilm: !!settings.filmId },
         version,
         pages: pages.map((p) => ({
           id: p.id,
@@ -274,6 +276,8 @@ export function adminStoryRoutes(app: FastifyInstance, db: Db, storage: PhotoSto
         ...b.settings,
         ...(cur.settings.videoId ? { videoId: cur.settings.videoId } : {}),
         ...(cur.settings.videoBytes ? { videoBytes: cur.settings.videoBytes } : {}),
+        ...(cur.settings.filmId ? { filmId: cur.settings.filmId } : {}),
+        ...(cur.settings.filmBytes ? { filmBytes: cur.settings.filmBytes } : {}),
       };
       await db
         .insert(siteSettings)
@@ -414,6 +418,25 @@ export function adminStoryRoutes(app: FastifyInstance, db: Db, storage: PhotoSto
     }),
   );
 
+  /** Remove the intro film (the story opens as before). */
+  app.delete(
+    '/admin/story/film',
+    pre,
+    wrap(async (req, reply) => {
+      const { settings } = await readStorySettings(db);
+      if (settings.filmId) await storage.delete(clipKey(settings.filmId));
+      const rest: StorySettings = { ...settings };
+      delete rest.filmId;
+      delete rest.filmBytes;
+      await db
+        .update(siteSettings)
+        .set({ value: rest, version: sql`${siteSettings.version} + 1`, updatedAt: new Date() })
+        .where(eq(siteSettings.key, STORY_KEY));
+      await audit(req, null, 'remove_film');
+      return reply.code(204).send();
+    }),
+  );
+
   app.get(
     '/admin/story/video/:id',
     pre,
@@ -440,20 +463,20 @@ export function adminStoryRoutes(app: FastifyInstance, db: Db, storage: PhotoSto
       sweep();
       const b = parse(
         z.object({
-          target: z.union([z.literal('full'), z.uuid()]),
+          target: z.union([z.literal('full'), z.literal('film'), z.uuid()]),
           bytes: z.number().int().min(1024).max(MAX_VIDEO_BYTES),
         }),
         req.body,
       );
-      if (b.target !== 'full') {
+      if (b.target !== 'full' && b.target !== 'film') {
         const [p] = await db
           .select({ id: storyPages.id })
           .from(storyPages)
           .where(eq(storyPages.id, b.target));
         if (!p) throw new StoryError(404, { error: 'not_found' });
       }
-      // Pages keep one clip at their own id; the full video gets a fresh id each time.
-      const objectId = b.target === 'full' ? randomUUID() : b.target;
+      // Pages keep one clip at their own id; the full video and the film get a fresh id each time.
+      const objectId = b.target === 'full' || b.target === 'film' ? randomUUID() : b.target;
       const key = clipKey(objectId);
       const storageId = await storage.startMultipart(key);
       const id = randomUUID();
@@ -510,10 +533,13 @@ export function adminStoryRoutes(app: FastifyInstance, db: Db, storage: PhotoSto
       if (u.etags.length !== u.parts) throw new StoryError(409, { error: 'incomplete' });
       uploads.delete(id);
       await storage.completeMultipart(u.key, u.storageId, u.etags);
-      if (u.target === 'full') {
+      if (u.target === 'full' || u.target === 'film') {
+        const film = u.target === 'film';
         const { settings } = await readStorySettings(db);
-        const old = settings.videoId;
-        const value: StorySettings = { ...settings, videoId: u.objectId, videoBytes: u.bytes };
+        const old = film ? settings.filmId : settings.videoId;
+        const value: StorySettings = film
+          ? { ...settings, filmId: u.objectId, filmBytes: u.bytes }
+          : { ...settings, videoId: u.objectId, videoBytes: u.bytes };
         await db
           .insert(siteSettings)
           .values({ key: STORY_KEY, value })
@@ -522,7 +548,7 @@ export function adminStoryRoutes(app: FastifyInstance, db: Db, storage: PhotoSto
             set: { value, version: sql`${siteSettings.version} + 1`, updatedAt: new Date() },
           });
         if (old && old !== u.objectId) await storage.delete(clipKey(old));
-        await audit(req, null, 'upload_video');
+        await audit(req, null, film ? 'upload_film' : 'upload_video');
       } else {
         await db
           .update(storyPages)
