@@ -63,7 +63,7 @@ export function ReportProblem({
         type="button"
         className={`${
           plate
-            ? 'border-[1.5px] border-accent bg-[#132017]/95 px-3.5 py-2 [font-family:'Old_Standard_TT',Georgia,serif] text-xs font-bold uppercase tracking-[0.12em] text-text shadow-[2px_3px_0_rgba(0,0,0,.5)] outline outline-1 -outline-offset-[5px] outline-accent/50'
+            ? 'border-[1.5px] border-accent bg-[#132017]/95 px-3.5 py-2 [font-family:Old_Standard_TT,Georgia,serif] text-xs font-bold uppercase tracking-[0.12em] text-text shadow-[2px_3px_0_rgba(0,0,0,.5)] outline outline-1 -outline-offset-[5px] outline-accent/50'
             : 'rounded-full bg-surface/90 px-4 py-2 text-sm text-muted hover:text-text'
         } ${className}`}
         onClick={() => {
