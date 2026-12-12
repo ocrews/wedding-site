@@ -75,6 +75,7 @@ export function GameView({
   progress: initialProgress,
   onProgress,
   onExit,
+  onChangeLook,
 }: {
   greeting: string;
   sections: ContentSection[];
@@ -96,6 +97,8 @@ export function GameView({
   progress: GameProgress | null;
   onProgress: (p: GameProgress) => void;
   onExit: (() => void) | undefined;
+  /** Opens the character creator from the backpack (guests only). */
+  onChangeLook?: (() => void) | undefined;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const controls = useRef<Controls>({ dx: 0, dy: 0, action: false, locked: false });
@@ -505,7 +508,12 @@ export function GameView({
         <Leaderboard onClose={closeOverlay} {...(overlay.start ? { start: overlay.start } : {})} />
       )}
       {overlay?.kind === 'backpack' && (
-        <Backpack progress={playerId ? progress : null} snacks={snacks} onClose={closeOverlay} />
+        <Backpack
+          progress={playerId ? progress : null}
+          snacks={snacks}
+          onClose={closeOverlay}
+          onChangeLook={onChangeLook}
+        />
       )}
       {overlay?.kind === 'photo' && (
         <PhotoBooth

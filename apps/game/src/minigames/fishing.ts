@@ -7,10 +7,10 @@ import { Minigame, TEXT, VH, VW, sceneKey } from './base';
 
 const LENGTH_S = 60;
 const FISH = [
-  { name: 'Sunfish', min: 1, max: 3, speed: 0.6, weight: 5 },
-  { name: 'Perch', min: 2, max: 5, speed: 0.9, weight: 4 },
-  { name: 'Bass', min: 4, max: 9, speed: 1.3, weight: 3 },
-  { name: 'Catfish', min: 8, max: 18, speed: 1.7, weight: 1 },
+  { name: 'Sunfish', min: 1, max: 3, speed: 0.6, weight: 5, fight: 0 },
+  { name: 'Perch', min: 2, max: 5, speed: 0.9, weight: 4, fight: 0.15 },
+  { name: 'Bass', min: 4, max: 9, speed: 1.3, weight: 3, fight: 0.35 },
+  { name: 'Catfish', min: 8, max: 18, speed: 1.7, weight: 1, fight: 0.55 },
 ] as const;
 
 // Reel bar (vertical, right side)
@@ -27,6 +27,21 @@ const REEL_EASE = 5;
  * One frame of the reel zone (0 = top of the bar, 1 = bottom). Holding glides it up, letting go
  * eases it down; velocity is smoothed so taps nudge instead of jump. Pure, so it's unit-tested.
  */
+/**
+ * Line tension: it builds while you reel up (hold) as the fish pulls down below your zone, faster
+ * during a dash, and eases off otherwise. At 1 the line snaps. Pure (unit-tested).
+ */
+export function stepTension(
+  tension: number,
+  holding: boolean,
+  fishBelow: boolean,
+  dashing: boolean,
+  dt: number,
+) {
+  const pull = holding && fishBelow ? (dashing ? 1.5 : 0.6) : -0.5;
+  return Math.min(1, Math.max(0, tension + pull * dt));
+}
+
 export function stepReel(y: number, v: number, holding: boolean, dt: number) {
   const want = holding ? -REEL_UP : REEL_DOWN;
   let nv = v + (want - v) * Math.min(1, dt * REEL_EASE);
@@ -41,7 +56,7 @@ type State = 'ready' | 'cast' | 'wait' | 'bite' | 'reel';
 export class FishingScene extends Minigame {
   readonly title = 'FISHING';
   readonly howTo =
-    'Tap / Space to cast. When you see "!", tap fast.\nThen HOLD to raise the green zone, let go to lower it.\nKeep the fish inside it.';
+    'Tap / Space to cast. When you see "!", tap fast.\nThen HOLD to raise the green zone, let go to lower it.\nKeep the fish inside it. Big fish pull: ease off or the line snaps.';
   private state: State = 'ready';
   private start = 0;
   private total = 0;
@@ -64,6 +79,9 @@ export class FishingScene extends Minigame {
   private zoneY = 0.5;
   private zoneV = 0;
   private progress = 0.3;
+  private tension = 0;
+  private dashUntil = 0;
+  private tensionBar!: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super(sceneKey('fishing'));
@@ -108,8 +126,24 @@ export class FishingScene extends Minigame {
     this.fishIcon = this.add.rectangle(0, 0, 8, 5, num(T.fish)).setStrokeStyle(1, num(UI.outline));
     const meterBg = this.add.rectangle(10, BAR_H, 3, BAR_H, num(UI.panel)).setOrigin(0, 1);
     this.meter = this.add.rectangle(10, BAR_H, 3, BAR_H, num(T.zone)).setOrigin(0, 1);
+    // line tension: a short bar under the reel; red means ease off or it snaps
+    const tensionBg = this.add.rectangle(-20, BAR_H + 6, 40, 3, num(UI.panel)).setOrigin(0, 0.5);
+    this.tensionBar = this.add.rectangle(-20, BAR_H + 6, 1, 3, 0xe8b84a).setOrigin(0, 0.5);
+    const tensionLabel = this.add
+      .text(0, BAR_H + 9, 'line', { ...TEXT, fontSize: '6px' })
+      .setOrigin(0.5, 0)
+      .setResolution(4);
     this.bar = this.add
-      .container(BAR_X, BAR_Y, [frame, this.zone, this.fishIcon, meterBg, this.meter])
+      .container(BAR_X, BAR_Y, [
+        frame,
+        this.zone,
+        this.fishIcon,
+        meterBg,
+        this.meter,
+        tensionBg,
+        this.tensionBar,
+        tensionLabel,
+      ])
       .setVisible(false);
 
     const press = () => this.press();
@@ -208,6 +242,8 @@ export class FishingScene extends Minigame {
     this.zoneY = 0.5;
     this.zoneV = 0;
     this.progress = 0.3;
+    this.tension = 0;
+    this.dashUntil = 0;
     this.setState('reel');
     this.msg.setText('Hold to raise the zone!');
   }
@@ -231,12 +267,24 @@ export class FishingScene extends Minigame {
     }
     if (this.state !== 'reel') return;
 
-    // fish darts between random targets; faster fish move more
-    if (Math.abs(this.fishY - this.fishTarget) < 0.03 || Math.random() < dt * this.fish.speed)
+    // fish darts between random targets; faster fish move more; fighters make sudden dashes down
+    const now = this.time.now;
+    const dashing = now < this.dashUntil;
+    if (!dashing && Math.random() < dt * this.fish.fight) {
+      this.dashUntil = now + 600;
+      this.fishTarget = Math.min(1, this.fishY + 0.35 + Math.random() * 0.3);
+      this.msg.setText(`The ${this.fish.name.toLowerCase()} pulls! Ease off!`);
+    } else if (
+      !dashing &&
+      (Math.abs(this.fishY - this.fishTarget) < 0.03 || Math.random() < dt * this.fish.speed)
+    )
       this.fishTarget = Math.random();
     this.fishY +=
       Math.sign(this.fishTarget - this.fishY) *
-      Math.min(Math.abs(this.fishTarget - this.fishY), dt * 0.6 * this.fish.speed);
+      Math.min(
+        Math.abs(this.fishTarget - this.fishY),
+        dt * 0.6 * this.fish.speed * (dashing ? 3 : 1),
+      );
     // zone: hold to rise (0 = top), let go to sink
     // Hold: glide up at a steady speed. Let go: ease back down. Speed changes are smoothed, so a
     // quick tap is a small nudge, never a jump.
@@ -245,7 +293,16 @@ export class FishingScene extends Minigame {
     const half = ZONE_H / 2 / BAR_H;
     const zy = half + this.zoneY * (1 - 2 * half);
     const inZone = Math.abs(this.fishY - zy) <= half;
-    this.progress += (inZone ? 0.4 : -0.28) * dt;
+    this.progress += (inZone ? 0.4 : dashing ? -0.4 : -0.28) * dt;
+    this.tension = stepTension(this.tension, this.holding, this.fishY > zy + half, dashing, dt);
+    this.tensionBar
+      ?.setDisplaySize(Math.max(0.01, this.tension) * 40, 3)
+      .setFillStyle(this.tension > 0.7 ? 0xd9534f : 0xe8b84a);
+    if (this.tension >= 1) {
+      chip.sfx('fail');
+      this.setState('ready', 'Snap! The line broke. Ease off when it pulls.');
+      return;
+    }
     this.zone.setY(zy * BAR_H).setFillStyle(inZone ? num(T.zone) : num(T.zoneOff), 0.55);
     this.fishIcon.setY(this.fishY * BAR_H);
     this.meter.setDisplaySize(3, Phaser.Math.Clamp(this.progress, 0, 1) * BAR_H);

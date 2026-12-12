@@ -15,17 +15,52 @@ type Step = 'aim' | 'ready' | 'charging' | 'flying';
 /** Seconds to fill the meter; holding past full lets it drop back (don't overcook it). */
 const FILL_S = 1.1;
 
+/** Wind pushes a bag sideways by up to this many px over a full-length throw. */
+const WIND_PX = 18;
+/**
+ * Where a bag ends up: it lands, then slides along the throw. Bags slide far on the board and
+ * barely on grass; a bag that slides over the hole drops in; one that slides off the top is out.
+ * Pure (unit-tested).
+ */
+export function settle(
+  land: { x: number; y: number },
+  dir: { x: number; y: number },
+  power: number,
+): { x: number; y: number; pts: 0 | 1 | 3 } {
+  const onBoard = (x: number, y: number) =>
+    x >= BOARD.x && x <= BOARD.x + BOARD.w && y >= BOARD.y && y <= BOARD.y + BOARD.h;
+  const inHole = (x: number, y: number) => Math.hypot(x - HOLE.x, y - HOLE.y) <= HOLE.r;
+  let { x, y } = land;
+  if (inHole(x, y)) return { x, y, pts: 3 };
+  const len = Math.hypot(dir.x, dir.y) || 1;
+  const ux = dir.x / len;
+  const uy = dir.y / len;
+  // slide distance: harder throws slide further; grass grabs the bag
+  let left = onBoard(x, y) ? 6 + power * 26 : 2 + power * 6;
+  while (left > 0) {
+    x += ux;
+    y += uy;
+    left -= 1;
+    if (inHole(x, y)) return { x: HOLE.x, y: HOLE.y, pts: 3 };
+    if (!onBoard(x, y) && onBoard(x - ux, y - uy)) break; // slid off the edge
+  }
+  return { x, y, pts: onBoard(x, y) ? 1 : 0 };
+}
+
 /** Cornhole: tap to lock the aim, hold to charge, release to throw. Hole = 3, board = 1. */
 export class CornholeScene extends Minigame {
   readonly title = 'CORNHOLE';
   readonly howTo =
-    'Tap / Space to lock your aim.\nThen HOLD to power up and let go to throw.\n8 bags. Hole = 3 pts, board = 1 pt.';
+    'Tap / Space to lock your aim.\nThen HOLD to power up and let go to throw.\nWatch the wind flag, and don’t throw too hard: bags slide!\n8 bags. Hole = 3 pts, board = 1 pt.';
   private step: Step = 'aim';
   private angle = 0;
   private power = 0;
   private t0 = 0;
   private bag = 0;
   private score = 0;
+  /** -1 … 1, a new gust for every bag. */
+  private wind = 0;
+  private windText!: Phaser.GameObjects.Text;
   private aimLine!: Phaser.GameObjects.Graphics;
   private powerBar!: Phaser.GameObjects.Rectangle;
   private powerBox!: Phaser.GameObjects.Container;
@@ -57,6 +92,11 @@ export class CornholeScene extends Minigame {
     this.powerBar = this.add.rectangle(1, -1, 6, 48, num(T.power)).setOrigin(0, 1).setScale(1, 0);
     this.powerBox = this.add.container(206, 140, [bg, this.powerBar]).setVisible(false);
     this.hudText = this.hud(4, 4);
+    this.windText = this.add
+      .text(VW - 6, 6, '', { ...TEXT, fontSize: '8px' })
+      .setOrigin(1, 0)
+      .setResolution(4)
+      .setDepth(800);
     this.msg = this.add
       .text(VW / 2, 100, '', { ...TEXT, fontSize: '10px' })
       .setOrigin(0.5)
@@ -76,6 +116,13 @@ export class CornholeScene extends Minigame {
   }
 
   private next() {
+    this.wind = Phaser.Math.FloatBetween(-1, 1) * (0.3 + Math.min(this.bag, 6) * 0.12);
+    const n = Math.round(Math.abs(this.wind) * 5);
+    this.windText.setText(
+      n === 0
+        ? 'Wind: calm'
+        : `Wind ${this.wind < 0 ? '←'.repeat(Math.ceil(n / 2)) : '→'.repeat(Math.ceil(n / 2))} ${n}`,
+    );
     this.step = 'aim';
     this.t0 = this.time.now;
     this.powerBox.setVisible(false);
@@ -109,19 +156,23 @@ export class CornholeScene extends Minigame {
     chip.sfx('throw');
     const dist = 40 + this.power * 110 + Phaser.Math.FloatBetween(-3, 3);
     const a = this.angle + Phaser.Math.FloatBetween(-0.015, 0.015);
-    const tx = FROM.x + Math.sin(a) * dist;
+    const tx = FROM.x + Math.sin(a) * dist + this.wind * WIND_PX * (dist / 150);
     const ty = FROM.y - Math.cos(a) * dist;
+    const end = settle({ x: tx, y: ty }, { x: Math.sin(a), y: -Math.cos(a) }, this.power);
     const bag = this.add
       .rectangle(FROM.x, FROM.y - 14, 6, 6, num(T.bag))
       .setStrokeStyle(1, num(UI.outline));
     this.aimLine.clear();
     this.tweens.add({ targets: bag, x: tx, y: ty, duration: 600, ease: 'Sine.out' });
     this.tweens.add({ targets: bag, scale: 1.8, duration: 300, yoyo: true, ease: 'Sine.out' });
-    this.time.delayedCall(620, () => {
-      const inHole = Phaser.Math.Distance.Between(tx, ty, HOLE.x, HOLE.y) <= HOLE.r;
-      const onBoard =
-        tx >= BOARD.x && tx <= BOARD.x + BOARD.w && ty >= BOARD.y && ty <= BOARD.y + BOARD.h;
-      const pts = inHole ? 3 : onBoard ? 1 : 0;
+    // after landing, the bag slides
+    this.time.delayedCall(600, () =>
+      this.tweens.add({ targets: bag, x: end.x, y: end.y, duration: 380, ease: 'Quad.out' }),
+    );
+    this.time.delayedCall(1000, () => {
+      const pts = end.pts;
+      const inHole = pts === 3;
+      const onBoard = pts === 1;
       if (inHole) {
         bag.destroy();
         chip.sfx('success');

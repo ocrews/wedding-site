@@ -102,7 +102,7 @@ export const LINES = {
 };
 
 export const TOASTS = {
-  gnome: (n: number, total: number) => `🧙 Found a gnome! (${n}/${total})`,
+  gnome: (n: number, total: number) => `Found a gnome! (${n}/${total})`,
   mushroom: '🍄 Whoa… the colors…',
   questItem: (q: QuestId) =>
     `Got the ${QUESTS[q].item.toLowerCase()}! Take it to ${GIVER_NAME[q]}.`,
