@@ -35,7 +35,7 @@ check() {
 }
 
 check "web /healthz"   http://127.0.0.1:3000/healthz '"status":"ok"'
-check "web /"          http://127.0.0.1:3000/        'Enter the code'
+check "web /"          http://127.0.0.1:3000/        'enter the code'
 check "api /healthz"   http://127.0.0.1:4000/healthz '"status":"ok"'
 check "api /readyz"    http://127.0.0.1:4000/readyz  '"postgres":"ok","redis":"ok"'
 
