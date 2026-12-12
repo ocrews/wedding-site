@@ -1,6 +1,6 @@
 /**
- * Tiny chiptune engine (G4): an original looping tune and a few sound effects, synthesized with
- * Web Audio (no audio files). Off until the player turns sound on; the page remembers the choice.
+ * Tiny sound engine (G4): an original ragtime tune on a synthesized parlor piano, plus 8-bit
+ * sound effects, all made with Web Audio (no audio files). Off until the player turns sound on; the page remembers the choice.
  */
 
 type Sfx =
@@ -18,118 +18,61 @@ type Sfx =
 
 const NOTE = (n: number) => 440 * 2 ** ((n - 69) / 12); // MIDI → Hz
 
-/** A looping tune: 16 steps per bar, one chord per bar. All original. */
+/**
+ * A looping tune: 16 steps (sixteenth notes) per bar, one chord per bar. Played on a synthesized
+ * honky-tonk parlor piano: stride left hand (bass note, chord, bass note, chord), right hand on
+ * the melody. All original.
+ */
 export interface Tune {
   bpm: number;
   chords: number[][];
   melody: (number | null)[];
-  /** Melody voice and how much of the arpeggio/hats to play (0 = none). */
-  lead: OscillatorType;
-  arp: number;
-  hats: number;
+  /** 'stride' = ragtime oom-pah; 'waltz' = gentle three-feel broken chords. */
+  feel: 'stride' | 'waltz';
 }
 
-// 4 bars × 16 steps. Chords C, Am, F, G; the melody and bass are written for this game.
-const CHORDS = [
-  [60, 64, 67],
-  [57, 60, 64],
-  [53, 57, 60],
-  [55, 59, 62],
+// 8 bars of a bouncy saloon rag: C, C, A7, A7, D7, G7, C, G7. Written for this site.
+const RAG_CHORDS = [
+  [48, 52, 55],
+  [48, 52, 55],
+  [45, 49, 52, 55],
+  [45, 49, 52, 55],
+  [50, 54, 57, 60],
+  [43, 47, 50, 53],
+  [48, 52, 55],
+  [43, 47, 50, 53],
 ];
-const MELODY: (number | null)[] = [
-  72,
-  null,
-  76,
-  null,
-  79,
-  null,
-  76,
-  74,
-  72,
-  null,
-  67,
-  null,
-  69,
-  null,
-  72,
-  null,
-  69,
-  null,
-  72,
-  null,
-  76,
-  null,
-  74,
-  72,
-  69,
-  null,
-  67,
-  null,
-  64,
-  null,
-  67,
-  null,
-  65,
-  null,
-  69,
-  null,
-  72,
-  null,
-  74,
-  72,
-  69,
-  null,
-  72,
-  null,
-  77,
-  null,
-  76,
-  null,
-  74,
-  null,
-  71,
-  null,
-  67,
-  null,
-  71,
-  74,
-  79,
-  null,
-  77,
-  null,
-  76,
-  null,
-  74,
-  null,
+const _ = null;
+// prettier-ignore
+const RAG_MELODY: (number | null)[] = [
+  76, _, _, 79, _, _, 76, _, 77, 78, 79, _, 76, _, 72, _,
+  74, _, 72, _, 69, _, 72, _, 76, _, _, 72, _, _, _, _,
+  73, _, _, 76, _, _, 73, _, 79, _, 76, _, 73, _, 69, _,
+  72, _, 73, _, 76, _, 79, _, 81, _, _, 79, _, _, _, _,
+  78, _, _, 81, _, _, 78, _, 74, 75, 76, _, 74, _, 72, _,
+  71, _, 74, _, 77, _, 74, _, 79, _, 77, _, 74, _, 71, _,
+  72, _, 76, _, 79, _, 84, _, 83, _, 81, _, 79, _, 76, _,
+  74, _, 77, _, 79, _, _, 77, _, _, 74, _, 71, _, _, _,
 ];
-const PARTY: Tune = {
-  bpm: 112,
-  chords: CHORDS,
-  melody: MELODY,
-  lead: 'square',
-  arp: 0.12,
-  hats: 0.25,
-};
+const PARTY: Tune = { bpm: 104, chords: RAG_CHORDS, melody: RAG_MELODY, feel: 'stride' };
 
-/** A slow, warm fireside waltz-ish loop for "Our story" (F, C, Dm, Bb). */
+/** A slow parlor-piano lullaby for "Our story" (F, C, Dm, Bb). */
 export const FIRESIDE: Tune = {
   bpm: 66,
   chords: [
-    [53, 57, 60],
-    [48, 52, 55],
-    [50, 53, 57],
-    [46, 50, 53],
+    [41, 45, 48],
+    [36, 40, 43],
+    [38, 41, 45],
+    [34, 38, 41],
   ],
   // prettier-ignore
   melody: [
-    72, null, null, null, 69, null, 72, null, 74, null, null, null, 72, null, null, null,
-    67, null, null, null, 64, null, 67, null, 72, null, null, null, 67, null, null, null,
-    69, null, null, null, 65, null, 69, null, 74, null, 72, null, 69, null, null, null,
-    70, null, null, null, 74, null, 72, null, 70, null, 69, null, 65, null, null, null,
+    72, _, _, _, 69, _, 72, _, 74, _, _, _, 72, _, _, _,
+    67, _, _, _, 64, _, 67, _, 72, _, _, _, 67, _, _, _,
+    69, _, _, _, 65, _, 69, _, 74, _, 72, _, 69, _, _, _,
+    70, _, _, _, 74, _, 72, _, 70, _, 69, _, 65, _, _, _,
   ],
-  lead: 'triangle',
-  arp: 0.08,
-  hats: 0,
+  feel: 'waltz',
 };
 
 export class Chip {
@@ -140,6 +83,7 @@ export class Chip {
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private piano: GainNode | null = null;
   private on = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private step = 0;
@@ -171,6 +115,13 @@ export class Chip {
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.07;
     this.master.connect(this.ctx.destination);
+    // The piano gets its own warmer bus (a soft low-pass, like an old upright in a room).
+    const warm = this.ctx.createBiquadFilter();
+    warm.type = 'lowpass';
+    warm.frequency.value = 3200;
+    this.piano = this.ctx.createGain();
+    this.piano.gain.value = 0.16;
+    this.piano.connect(warm).connect(this.ctx.destination);
   }
 
   private tone(
@@ -228,31 +179,63 @@ export class Chip {
     this.timer = null;
   }
 
+  /**
+   * One piano note: a struck string decaying away. Two slightly detuned strings (the honky-tonk
+   * shimmer) plus a quieter octave partial, with a fast attack and a long exponential fade.
+   */
+  private key(midi: number, at: number, dur: number, vol = 1) {
+    if (!this.ctx || !this.piano) return;
+    const f = NOTE(midi);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(vol * 0.35, at + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    g.connect(this.piano);
+    const parts: [number, OscillatorType, number][] = [
+      [f * 0.998, 'triangle', 0.55],
+      [f * 1.004, 'triangle', 0.55],
+      [f * 2, 'sine', 0.22],
+      [f * 3.01, 'sine', 0.06],
+    ];
+    for (const [freq, type, amp] of parts) {
+      const o = this.ctx.createOscillator();
+      const a = this.ctx.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      a.gain.value = amp;
+      o.connect(a).connect(g);
+      o.start(at);
+      o.stop(at + dur + 0.05);
+    }
+  }
+
   private playStep(i: number, at: number) {
     const t = this.tune;
     const step = this.stepS;
     const bar = Math.floor(i / 16);
     const s = i % 16;
     const chord = t.chords[bar % t.chords.length]!;
+    const swing = s % 2 === 1 ? step * 0.12 : 0; // a little lilt on the off-sixteenths
     const m = t.melody[i];
     if (m)
-      this.tone(
-        NOTE(m),
-        at,
-        step * (t.lead === 'triangle' ? 3 : 1.6),
-        t.lead,
-        t.lead === 'triangle' ? 0.8 : 0.35,
+      this.key(
+        m,
+        at + swing,
+        step * (t.feel === 'waltz' ? 6 : 3.2),
+        t.feel === 'waltz' ? 0.8 : 0.7,
       );
-    if (s % 4 === 0) this.tone(NOTE(chord[0]! - 24), at, step * 3, 'triangle', 0.9);
-    if (t.arp && s % 2 === 1)
-      this.tone(
-        NOTE(chord[(s >> 1) % 3]! - 12),
-        at,
-        step * 0.8,
-        t.lead === 'triangle' ? 'sine' : 'square',
-        t.arp,
-      );
-    if (t.hats && s % 4 === 2) this.noise(at, 0.04, t.hats);
+    if (t.feel === 'stride') {
+      // Oom-pah: bass on 1 and 3 (root, then fifth), the chord on 2 and 4.
+      if (s === 0) this.key(chord[0]! - 12, at, step * 3.5, 0.75);
+      if (s === 8) this.key((chord[2] ?? chord[0]!) - 12, at, step * 3.5, 0.7);
+      if (s === 4 || s === 12)
+        for (const n of chord.slice(0, 3)) this.key(n + 12, at, step * 2.4, 0.32);
+    } else {
+      // Gentle broken chords under the tune.
+      if (s === 0) this.key(chord[0]! - 12, at, step * 10, 0.6);
+      if (s % 4 === 2) this.key(chord[(s >> 2) % chord.length]! + 12, at, step * 6, 0.28);
+    }
   }
 
   /** Stop everything (used when a player closes). */
@@ -262,6 +245,7 @@ export class Chip {
     void this.ctx?.close();
     this.ctx = null;
     this.master = null;
+    this.piano = null;
   }
 
   /** Beat clock for the dance-off: seconds of audio time (falls back to performance.now). */

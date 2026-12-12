@@ -263,7 +263,7 @@ export async function seedFakeData(
     const at = new Date(Date.now() + 120 * 86_400_000).toISOString().slice(0, 10);
     await tx.insert(siteSettings).values({
       key: 'site',
-      value: { theme: 'lantern', weddingAt: `${at}T16:00:00-05:00`, subline: `${F} · Somewhere` },
+      value: { theme: 'gazette', weddingAt: `${at}T16:00:00-05:00`, subline: `${F} · Somewhere` },
     });
     await tx.insert(contentItems).values(
       Object.entries(content).flatMap(([sectionKey, items]) =>

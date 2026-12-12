@@ -28,7 +28,7 @@ export function MapModule({ items }: { items: ContentItem[] }) {
   return (
     <div className="grid items-start gap-8 md:grid-cols-[1fr_1.6fr]">
       <div className="flex flex-col gap-4 text-left">
-        <p className="text-muted">Tap a spot to see what happens there.</p>
+        <p className="text-muted">Tap a spot to learn what goes on there.</p>
         <ul className="flex flex-col gap-1">
           {items.map((i) => (
             <li key={i.id}>

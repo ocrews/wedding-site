@@ -124,7 +124,7 @@ export function ContentAdmin() {
           {error}
         </p>
       )}
-      <Importer run={run} />
+      <Importer run={run} sections={sections} />
       {sections.map((sec, i) => (
         <SectionCard
           key={sec.key}
@@ -471,14 +471,55 @@ function ItemForm({
   );
 }
 
-function Importer({ run }: { run: (fn: () => Promise<unknown>) => Promise<boolean> }) {
+/** Every item section as import-ready JSON (same format the importer takes). */
+function exportJson(sections: Sec[]) {
+  const out: Record<string, Record<string, unknown>[]> = {};
+  for (const sec of sections) {
+    if (sec.kind !== 'items' || sec.items.length === 0) continue;
+    out[sec.key] = sec.items.map((i) => ({ type: i.type, ...i.body }));
+  }
+  return JSON.stringify({ sections: out }, null, 2);
+}
+
+function download(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `content-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Importer({
+  run,
+  sections,
+}: {
+  run: (fn: () => Promise<unknown>) => Promise<boolean>;
+  sections: Sec[] | null;
+}) {
   const [json, setJson] = useState('');
   const [replace, setReplace] = useState(true);
   const [done, setDone] = useState<string | null>(null);
   return (
     <details className={card}>
-      <summary className="cursor-pointer font-display text-lg">Import content (JSON)</summary>
+      <summary className="cursor-pointer font-display text-lg">
+        Export / import content (JSON)
+      </summary>
       <div className="mt-3 flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={btn}
+            disabled={!sections}
+            onClick={() => sections && download(exportJson(sections))}
+          >
+            Download current content
+          </button>
+          <span className="text-xs text-muted">
+            Item sections only, in the import format below. Keep the file private: it holds your
+            real details.
+          </span>
+        </div>
         <p className="text-xs text-muted">
           {
             'Format: { "sections": { "stay": [ { "type": "hotel", … } ] } }. Everything is checked first; nothing is saved if any item is invalid.'

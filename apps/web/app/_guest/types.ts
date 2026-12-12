@@ -41,7 +41,7 @@ export interface ContentSection {
 }
 
 export interface SiteSettings {
-  theme: 'lantern' | 'meadow' | 'rave';
+  theme: 'gazette';
   weddingAt?: string;
   tagline?: string;
   subline?: string;

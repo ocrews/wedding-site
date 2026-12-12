@@ -65,11 +65,61 @@ function PlaceholderViewer({ p, onClose }: { p: Placeholder; onClose: () => void
   );
 }
 
+/** One old-fashioned Edison bulb: brass cap, clear glass, a looped filament that glows. */
+function Bulb({ delay }: { delay: number }) {
+  return (
+    <svg
+      viewBox="0 0 12 20"
+      aria-hidden
+      className="gz-bulb-glow h-5 w-3"
+      style={{ overflow: 'visible' }}
+    >
+      <rect
+        x="3.5"
+        y="0"
+        width="5"
+        height="5"
+        rx="1"
+        fill="#b8892f"
+        stroke="#5a4214"
+        strokeWidth="0.6"
+      />
+      <path d="M3.5 2h5M3.5 3.6h5" stroke="#6e5220" strokeWidth="0.5" />
+      <path
+        d="M6 5 C1.5 7 1 12 2.5 15 C3.5 18 8.5 18 9.5 15 C11 12 10.5 7 6 5 Z"
+        fill="#ffe7a8"
+        fillOpacity="0.28"
+        stroke="#e9d39a"
+        strokeWidth="0.6"
+      />
+      <path
+        className="gz-bulb"
+        style={{ animationDelay: `${delay}s` }}
+        d="M5 7 V11 Q4 13 5 13.5 Q6 12 7 13.5 Q8 13 7 11 V7"
+        fill="none"
+        stroke="#ffcf6a"
+        strokeWidth="0.9"
+      />
+      <circle
+        className="gz-bulb"
+        style={{ animationDelay: `${delay}s` }}
+        cx="6"
+        cy="12"
+        r="4.5"
+        fill="#ffd27a"
+        opacity="0.22"
+      />
+    </svg>
+  );
+}
+
+const SAG = 30; // px the cord droops in the middle of each swoop
+
 /**
- * String lights under the tent with polaroids pegged between the bulbs (ADR-0013/0015): a few
- * approved photos, a different handful each visit, or stand-ins until there are some. Shown
- * whether or not the photo wall is. Tapping one opens it. The bulbs glow softly (no blinking),
- * and hold still with reduced motion.
+ * Edison-bulb string lights hanging under the tent in swoops, a photo pinned with a clothespin
+ * at the bottom of each (ADR-0013/0015): a few approved photos, a different handful each visit,
+ * or stand-ins until there are some. Printed as halftone like a newspaper picture; tapping one
+ * opens it in full colour. Bulbs breathe slowly (no blinking) and hold still with reduced motion.
  */
 export function Clothesline() {
   const [photos, setPhotos] = useState<Photo[] | null>(null);
@@ -89,47 +139,10 @@ export function Clothesline() {
 
   const items: (Photo | Placeholder)[] = photos?.length ? photos : PLACEHOLDERS;
   const real = !!photos?.length;
-  const n = items.length;
-  const bulbs = 11;
   return (
-    <div className="relative w-full max-w-5xl" aria-label="Photos on the string lights">
-      <svg
-        aria-hidden
-        viewBox="0 0 100 10"
-        preserveAspectRatio="none"
-        className="absolute inset-x-0 top-0 h-8 w-full overflow-visible"
-      >
-        <path
-          d="M0 1 Q50 15 100 1"
-          fill="none"
-          stroke="var(--wd-color-text-muted)"
-          strokeWidth="0.25"
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
-      {/* Bulbs sit on the string between the photos, following its sag. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-8">
-        {Array.from({ length: bulbs }, (_, i) => {
-          const t = (i + 0.5) / bulbs;
-          const y = 1 + 28 * t * (1 - t); // the string's curve (viewBox units, 0–10)
-          return (
-            <span
-              key={i}
-              className="wd-bulb absolute h-2.5 w-2 -translate-x-1/2 rounded-b-full sm:h-3 sm:w-2.5"
-              style={{
-                left: `${t * 100}%`,
-                top: `${(y / 10) * 100}%`,
-                animationDelay: `${(i * 0.7) % 3}s`,
-              }}
-            />
-          );
-        })}
-      </div>
-      <ul className="relative flex justify-center gap-2 overflow-hidden px-2 pt-1 sm:gap-4">
-        {items.map((p, i) => {
-          // Follow the sag of the string: lower in the middle.
-          const t = n === 1 ? 0.5 : i / (n - 1);
-          const drop = Math.round(20 * (1 - (2 * t - 1) ** 2));
+    <div className="relative mt-1 w-full max-w-xl" aria-label="Photos on the string lights">
+      <ul className="flex">
+        {items.slice(0, 4).map((p, i) => {
           const isReal = real && 'credit' in p;
           const label = isReal
             ? (p as Photo).caption
@@ -137,34 +150,81 @@ export function Clothesline() {
               : `Open photo from ${(p as Photo).credit}`
             : (p as Placeholder).label;
           return (
-            <li key={p.id} className={i >= 4 ? 'hidden sm:block' : ''} style={{ marginTop: drop }}>
+            <li
+              key={p.id}
+              className={`relative flex flex-1 flex-col items-center ${i >= 3 ? 'hidden sm:flex' : ''}`}
+            >
+              {/* One swoop of twisted cord between two iron hooks. */}
+              <svg
+                aria-hidden
+                viewBox="0 0 100 40"
+                preserveAspectRatio="none"
+                className="absolute inset-x-0 top-0 h-10 w-full overflow-visible"
+              >
+                <path
+                  d={`M0 2 Q50 ${2 + SAG * 1.6} 100 2`}
+                  fill="none"
+                  stroke="#2b2416"
+                  strokeWidth="2.6"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <path
+                  d={`M0 2 Q50 ${2 + SAG * 1.6} 100 2`}
+                  fill="none"
+                  stroke="#8a7a52"
+                  strokeWidth="1"
+                  strokeDasharray="2 3"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              {[0.18, 0.36, 0.64, 0.82].map((t) => (
+                <span
+                  key={t}
+                  aria-hidden
+                  className="absolute -translate-x-1/2"
+                  style={{ left: `${t * 100}%`, top: 2 + SAG * 3.2 * t * (1 - t) - 1 }}
+                >
+                  <Bulb delay={(i * 1.3 + t * 4) % 5} />
+                </span>
+              ))}
+              <span
+                aria-hidden
+                className="absolute left-0 top-0 h-2 w-2 -translate-x-1/2 rounded-full border-2 border-[#6b6250]"
+              />
               <button
                 type="button"
                 onClick={() => (isReal ? setOpen(i) : setStand(p as Placeholder))}
                 aria-label={label}
-                className="group block origin-top"
-                style={{ transform: `rotate(${tilt(p.id, 6)}deg)` }}
+                className="group relative mt-[18px] block origin-top"
+                style={{ transform: `rotate(${tilt(p.id, 5)}deg)` }}
               >
+                {/* A wooden clothespin on the cord. */}
                 <span
                   aria-hidden
-                  className="relative z-10 mx-auto -mb-2 block h-4 w-3 rounded-sm bg-[#c98d4e]"
+                  className="relative z-10 mx-auto -mb-2 block h-5 w-2.5 rounded-[2px] border border-[#5d4526] bg-[linear-gradient(90deg,#b8925c,#d9b47c,#a07a45)]"
                 />
-                <span className="block w-20 bg-[#fbf7ee] p-1.5 pb-4 shadow-lg transition group-hover:shadow-2xl sm:w-28 sm:p-2 sm:pb-6">
-                  {isReal ? (
-                    <img
-                      src={src(p as Photo, 'thumb')}
-                      alt=""
-                      className="block aspect-square w-full bg-[#ddd3bd] object-cover"
-                    />
-                  ) : (
-                    <PlaceholderArt p={p as Placeholder} />
-                  )}
+                <span className="block w-[5.6rem] bg-[#e9dfc4] p-1.5 pb-4 shadow-[2px_4px_0_rgba(0,0,0,.5),4px_10px_18px_rgba(0,0,0,.5)] transition group-hover:-translate-y-0.5 sm:w-28 sm:p-2 sm:pb-5">
+                  <span className="gz-halftone">
+                    {isReal ? (
+                      <img
+                        src={src(p as Photo, 'thumb')}
+                        alt=""
+                        className="block aspect-square w-full bg-[#ddd3bd] object-cover"
+                      />
+                    ) : (
+                      <PlaceholderArt p={p as Placeholder} />
+                    )}
+                  </span>
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
+      <span
+        aria-hidden
+        className="absolute right-0 top-0 h-2 w-2 translate-x-1/2 rounded-full border-2 border-[#6b6250]"
+      />
       {open !== null && photos && (
         <PhotoViewer photos={photos} start={open} onClose={() => setOpen(null)} />
       )}

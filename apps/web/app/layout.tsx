@@ -12,16 +12,23 @@ import '@fontsource-variable/unbounded/wght.css';
 import '@fontsource-variable/space-grotesk/wght.css';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource-variable/caveat/wght.css';
+// The Wedding Gazette (guest site).
+import '@fontsource/unifrakturmaguntia/latin-400.css';
+import '@fontsource/abril-fatface/latin-400.css';
+import '@fontsource/old-standard-tt/latin-400.css';
+import '@fontsource/old-standard-tt/latin-400-italic.css';
+import '@fontsource/old-standard-tt/latin-700.css';
+import '@fontsource/special-elite/latin-400.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Under the tent',
+  title: 'The Wedding Gazette',
   description: 'Wedding website',
   robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0f241b',
+  themeColor: '#070c09',
   width: 'device-width',
   initialScale: 1,
 };

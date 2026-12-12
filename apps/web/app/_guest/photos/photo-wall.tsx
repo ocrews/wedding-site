@@ -14,10 +14,10 @@ function Polaroid({ p, onOpen, row = false }: { p: Photo; onOpen: () => void; ro
     <button
       type="button"
       onClick={onOpen}
-      className="block w-full bg-[#fbf7ee] p-2 pb-3 text-left text-[#2a2419] shadow-lg transition hover:shadow-2xl sm:p-2.5"
+      className="block w-full bg-[#e9dfc4] p-2 pb-3 text-left text-[#2a2419] shadow-[2px_4px_0_rgba(0,0,0,.5),4px_10px_18px_rgba(0,0,0,.45)] transition hover:-translate-y-0.5 sm:p-2.5"
       style={{ transform: `rotate(${tilt(p.id, 1.6)}deg)` }}
     >
-      <span className="relative block">
+      <span className="gz-halftone relative block">
         <img
           src={src(p, 'thumb')}
           alt={p.caption ?? `Photo from ${p.credit}`}
@@ -28,7 +28,7 @@ function Polaroid({ p, onOpen, row = false }: { p: Photo; onOpen: () => void; ro
         />
         {p.mine && p.status === 'pending' && (
           <span className="absolute top-2 left-2 rounded-full bg-[#0f241b] px-2 py-1 text-[11px] font-bold text-[#e0b04a]">
-            Waiting for OK
+            Awaiting approval
           </span>
         )}
       </span>
@@ -98,7 +98,7 @@ function Gallery({
             onClick={onMore}
             className="rounded-full border border-line px-6 py-2.5"
           >
-            Show more photos
+            Show more photographs
           </button>
         </div>
       )}
@@ -169,7 +169,7 @@ export function PhotoWall() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-muted">Pictures of us, and of you with us. Add yours!</p>
+        <p className="text-muted">Pictures of us, and of you with us. Do add your own!</p>
         <button
           type="button"
           onClick={() => setAdding(true)}
@@ -194,9 +194,9 @@ export function PhotoWall() {
       {error ? (
         <p className="text-center text-muted">{error}</p>
       ) : !photos ? (
-        <p className="text-center text-muted">Loading photos…</p>
+        <p className="text-center text-muted">Developing the photographs…</p>
       ) : photos.length === 0 ? (
-        <p className="py-10 text-center text-muted">No photos yet. Be the first!</p>
+        <p className="py-10 text-center text-muted">No photographs yet. Be the first!</p>
       ) : (
         <>
           <ul
@@ -215,7 +215,7 @@ export function PhotoWall() {
               onClick={() => setAll(true)}
               className="self-center rounded-full border border-accent px-6 py-2.5 font-bold text-accent"
             >
-              See all photos →
+              See every photograph →
             </button>
           )}
         </>

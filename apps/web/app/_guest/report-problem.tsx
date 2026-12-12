@@ -85,7 +85,7 @@ export function ReportProblem({
             </div>
             {state === 'sent' ? (
               <div className="mt-3 flex flex-col gap-3">
-                <p>Thanks! We got it and we’ll take a look.</p>
+                <p>Thank you! Your report is received and we’ll look into it.</p>
                 <button
                   className="self-start rounded-full bg-accent px-5 py-2 text-sm text-surface"
                   onClick={() => setOpen(false)}

@@ -67,9 +67,9 @@ export function CodeEntry() {
           setError(body.message ?? null);
           return;
         }
-        setError(body.message ?? 'Something went wrong. Try again in a minute.');
+        setError(body.message ?? 'Something went amiss. Do try again in a minute.');
       } catch {
-        setError('Can’t reach the site right now. Check your connection and try again.');
+        setError('The wires seem to be down. Check your connection and try again.');
       } finally {
         setBusy(false);
       }
@@ -125,7 +125,7 @@ export function CodeEntry() {
   return (
     <form onSubmit={onSubmit} className="flex w-full max-w-sm flex-col items-center gap-4">
       <label htmlFor="code" className="text-muted">
-        Enter the code from your invitation
+        Kindly enter the code printed on your invitation
       </label>
       <input
         id="code"
@@ -137,14 +137,14 @@ export function CodeEntry() {
         spellCheck={false}
         maxLength={24}
         placeholder="WORD-1234"
-        className="w-full rounded-full border-2 border-line bg-surface px-6 py-3 text-center font-mono text-xl tracking-widest focus:border-accent focus:outline-none"
+        className="w-full rounded-[3px] border-2 border-line bg-surface px-6 py-3 text-center font-accent text-xl tracking-widest shadow-[inset_0_2px_6px_rgba(0,0,0,.5)] focus:border-accent focus:outline-none"
       />
       <button
         type="submit"
         disabled={busy || code.trim().length < 6}
         className="rounded-full border-2 border-accent bg-surface px-8 py-3 font-display text-lg transition hover:bg-accent hover:text-surface disabled:opacity-40"
       >
-        {busy ? 'Opening…' : 'Come in'}
+        {busy ? 'Opening…' : 'Step inside'}
       </button>
       {challenge && <div ref={box} className="min-h-16" />}
       <p role="alert" aria-live="polite" className="min-h-6 text-sm text-rave">

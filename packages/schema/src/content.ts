@@ -177,17 +177,22 @@ export function sectionAllows(section: string, type: string): type is ItemType {
   return !!s && (s.types as readonly string[]).includes(type);
 }
 
-/** Theme presets: each is a token set in packages/ui/src/tokens.css (`[data-theme=…]`). */
-export const THEMES = [
-  { key: 'lantern', label: 'Lantern tent (green + gold)' },
-  { key: 'meadow', label: 'Storybook meadow (cream + ink)' },
-  { key: 'rave', label: 'Night rave (black + neon)' },
-] as const;
+/**
+ * The guest site's look: a token set in packages/ui/src/tokens.css (`[data-theme=…]`). Since the
+ * Gazette redesign there is one; the older presets saved in the database read as it.
+ */
+export const THEMES = [{ key: 'gazette', label: 'The Wedding Gazette (dark newsprint)' }] as const;
 export type ThemeKey = (typeof THEMES)[number]['key'];
+const LEGACY_THEMES = ['lantern', 'meadow', 'rave'];
 
 /** Site settings (admin → Site). Real values live in the database, never the repo. */
 export const siteSettingsSchema = z.object({
-  theme: z.enum(THEMES.map((t) => t.key) as [ThemeKey, ...ThemeKey[]]).default('lantern'),
+  theme: z
+    .preprocess(
+      (v) => (typeof v === 'string' && LEGACY_THEMES.includes(v) ? 'gazette' : v),
+      z.enum(THEMES.map((t) => t.key) as [ThemeKey, ...ThemeKey[]]),
+    )
+    .default('gazette'),
   /** Ceremony start with UTC offset, for the countdown (e.g. 2030-06-01T16:00:00-05:00). */
   weddingAt: z.iso
     .datetime({ offset: true })

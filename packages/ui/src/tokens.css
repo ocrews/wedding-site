@@ -41,6 +41,32 @@
   --wd-tabbar-height: 3.75rem;
 }
 
+/* The Wedding Gazette (guest site): a dark "evening edition" newspaper. Newsprint in deep forest,
+   gold ink, letterpress type. Wedding weekend adds [data-edition='weekend'] (globals.css). */
+[data-theme='gazette'] {
+  --wd-color-bg: #070c09; /* the table the paper lies on */
+  --wd-color-bg-glow: #18241c;
+  --wd-color-surface: #1b281f; /* clippings */
+  --wd-color-paper: #121c16;
+  --wd-color-text: #ecdcae; /* gold-cream ink */
+  --wd-color-text-muted: #bdb391;
+  --wd-color-accent: #e3c983; /* antique gold */
+  --wd-color-on-accent: #121c16;
+  --wd-color-accent-2: #a9c98a; /* sage, for "yes" */
+  --wd-color-accent-3: #f0a35a; /* lamplight orange */
+  --wd-color-border: #5a5338;
+  --wd-color-light: #ffe2a0; /* Edison bulbs */
+
+  --wd-font-display: 'Abril Fatface', Georgia, serif;
+  --wd-font-body: 'Old Standard TT', Georgia, 'Times New Roman', serif;
+  --wd-font-accent: 'Special Elite', 'Courier New', monospace;
+  --wd-font-masthead: 'UnifrakturMaguntia', 'Old English Text MT', serif;
+  --wd-display-weight: 400;
+  --wd-radius-sm: 2px;
+  --wd-radius-md: 3px;
+  --wd-radius-card: 2px;
+}
+
 /* Storybook meadow: cream paper, ink outlines, rust + leaf. */
 [data-theme='meadow'] {
   --wd-color-bg: #f4ecd8;

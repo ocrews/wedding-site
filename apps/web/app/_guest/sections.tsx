@@ -189,7 +189,7 @@ function Hotel({ b, today }: { b: ContentItem['body']; today: string }) {
       {hasBlock && (
         <div className="mt-3 rounded-xl border border-dashed border-accent p-3 text-sm">
           {closed ? (
-            <span className="text-muted">Our room block has closed; regular rates apply.</span>
+            <span className="text-muted">Our room block has closed; regular rates now apply.</span>
           ) : (
             <>
               <div className="font-semibold text-accent">Our room block</div>
@@ -289,14 +289,14 @@ export function SectionBody({ section, today }: { section: ContentSection; today
             <Venue key={i.id} b={i.body} />
           ))}
           {of('airport').length > 0 && (
-            <Group title="Flying in">
+            <Group title="Arriving by air">
               {of('airport').map((i) => (
                 <Airport key={i.id} b={i.body} />
               ))}
             </Group>
           )}
           {of('getting-around').length > 0 && (
-            <Group title="Getting around">
+            <Group title="Getting about">
               {of('getting-around').map((i) => (
                 <div key={i.id} className={card}>
                   <div className="font-display text-xl">{s(i.body.title)}</div>

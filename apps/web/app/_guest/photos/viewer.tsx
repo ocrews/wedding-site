@@ -97,7 +97,7 @@ export function PhotoViewer({
             </span>
             {p.mine && p.status === 'pending' && (
               <span className="rounded-full bg-[#0f241b] px-3 py-1 text-xs font-bold text-[#e0b04a]">
-                Waiting for OK
+                Awaiting approval
               </span>
             )}
             {p.mine && onDelete && (

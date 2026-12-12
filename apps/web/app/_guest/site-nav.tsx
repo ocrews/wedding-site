@@ -39,11 +39,11 @@ export function SiteNav({
   return (
     <nav
       aria-label="Sections"
-      className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur"
+      className="sticky top-0 z-20 border-b-[3px] border-double border-line bg-bg/95 shadow-[0_4px_12px_rgba(0,0,0,.5)] backdrop-blur"
       style={{ minHeight: 'var(--wd-tabbar-height)' }}
     >
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
-        <a href="#top" className="shrink-0 font-display text-2xl text-accent">
+        <a href="#top" className="shrink-0 font-masthead text-2xl text-accent">
           {brand}
         </a>
         <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] md:justify-end">
@@ -52,7 +52,7 @@ export function SiteNav({
               <a
                 href={`#${t.key}`}
                 aria-current={active === t.key ? 'true' : undefined}
-                className={`block whitespace-nowrap border-b-2 px-2.5 py-2 text-sm transition ${
+                className={`gz-smallcaps block whitespace-nowrap border-b-2 px-2.5 py-2 text-sm transition ${
                   active === t.key
                     ? 'border-accent font-bold text-accent'
                     : 'border-transparent text-muted hover:text-text'

@@ -76,11 +76,11 @@ describe('content schemas', () => {
   });
 
   it('site settings default the theme and need an offset on the date', () => {
-    expect(siteSettingsSchema.parse({})).toEqual({ theme: 'lantern' });
+    expect(siteSettingsSchema.parse({})).toEqual({ theme: 'gazette' });
     expect(siteSettingsSchema.safeParse({ weddingAt: '2030-06-01T16:00:00' }).success).toBe(false);
     expect(
       siteSettingsSchema.parse({ theme: 'meadow', weddingAt: '2030-06-01T16:00:00-05:00' }),
-    ).toMatchObject({ theme: 'meadow' });
+    ).toMatchObject({ theme: 'gazette' }); // retired presets read as the Gazette
     expect(siteSettingsSchema.safeParse({ theme: 'disco' }).success).toBe(false);
   });
 });
