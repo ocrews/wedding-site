@@ -5,7 +5,8 @@ import type { ContentItem, ContentSection } from './types';
 // Plain text only (React escapes it); links open in a new tab without a referrer. Interactive
 // modules (map, nearby, songs, wall) live in their own client components.
 
-export const card = 'rounded-card border-theme bg-surface p-5 text-left';
+// Newspaper columns: items are separated by rules, not boxed in cards.
+export const card = 'border-b border-line pb-4 pt-1 text-left';
 const s = (v: unknown) => (typeof v === 'string' ? v : undefined);
 export const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 export const button =
@@ -15,14 +16,19 @@ function Para({ text }: { text?: string }) {
   return text ? <p className="mt-1 whitespace-pre-line text-sm text-muted">{text}</p> : null;
 }
 
+/** One line of the order of proceedings: time on the left, the event in caps, a note in italics. */
 function Event({ b, last }: { b: ContentItem['body']; last: boolean }) {
   return (
-    <li className={`${card} ${last ? 'border-rave!' : ''}`}>
-      <div className={`font-accent text-sm font-bold ${last ? 'text-rave' : 'text-accent'}`}>
-        {s(b.time)}
-      </div>
-      <div className="mt-1 font-display text-2xl">{s(b.title)}</div>
-      <Para text={s(b.note)} />
+    <li className="grid grid-cols-[4.75rem_1fr] gap-3 border-b border-line py-3 text-left">
+      <span className={`font-bold ${last ? 'text-rave' : 'text-accent'}`}>{s(b.time)}</span>
+      <span>
+        <span className="block text-sm font-bold uppercase tracking-[0.08em]">{s(b.title)}</span>
+        {s(b.note) && (
+          <span className="mt-0.5 block whitespace-pre-line text-sm italic text-muted">
+            {s(b.note)}
+          </span>
+        )}
+      </span>
     </li>
   );
 }
@@ -31,8 +37,7 @@ function Story({ items }: { items: ContentItem[] }) {
   const paras = items.filter((i) => i.type === 'story');
   const steps = items.filter((i) => i.type === 'milestone');
   return (
-    <div className="grid items-center gap-10 md:grid-cols-2">
-      <TentArt />
+    <div className="grid items-center gap-10">
       <div className="flex flex-col gap-6 text-left">
         {paras.map((i) => (
           <div key={i.id}>
@@ -54,45 +59,6 @@ function Story({ items }: { items: ContentItem[] }) {
         )}
       </div>
     </div>
-  );
-}
-
-/** Decorative tent under string lights, drawn in theme colours (stands in for a photo). */
-function TentArt() {
-  const bulbs = [12, 24, 36, 50, 64, 76, 88];
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 100 80"
-      className="w-full rounded-card border-theme bg-surface"
-      style={{ aspectRatio: '5 / 4' }}
-    >
-      <path d="M0 22 Q50 34 100 22" fill="none" stroke="var(--wd-color-border)" strokeWidth="0.6" />
-      {bulbs.map((x, i) => (
-        <circle
-          key={x}
-          cx={x}
-          cy={22 + 12 * (1 - ((x - 50) / 50) ** 2) * 0.9}
-          r="1.4"
-          fill="var(--wd-color-light)"
-          className="motion-safe:animate-[wd-twinkle_4s_ease-in-out_infinite]"
-          style={{ animationDelay: `${i * 0.6}s` }}
-        />
-      ))}
-      <path
-        d="M22 70 L50 36 L78 70 Z"
-        fill="var(--wd-color-bg)"
-        stroke="var(--wd-color-accent)"
-        strokeWidth="0.8"
-      />
-      <path d="M44 70 L50 52 L56 70 Z" fill="var(--wd-color-light)" opacity="0.8" />
-      <path d="M50 36 V30" stroke="var(--wd-color-accent)" strokeWidth="0.8" />
-      <path d="M50 30 l6 2 -6 2 Z" fill="var(--wd-color-accent-3)" />
-      <path d="M0 70 H100" stroke="var(--wd-color-accent-2)" strokeWidth="0.8" />
-      {[8, 16, 86, 93].map((x) => (
-        <path key={x} d={`M${x} 70 l-3 -9 h6 Z`} fill="var(--wd-color-accent-2)" opacity="0.7" />
-      ))}
-    </svg>
   );
 }
 
@@ -232,9 +198,11 @@ function Hotel({ b, today }: { b: ContentItem['body']; today: string }) {
 function Faq({ b, id }: { b: ContentItem['body']; id: string }) {
   return (
     <details id={`faq-${id.slice(0, 8)}`} className={`${card} group`}>
-      <summary className="cursor-pointer list-none font-display text-xl marker:hidden">
-        <span className="mr-2 inline-block text-accent transition group-open:rotate-90">›</span>
+      <summary className="flex cursor-pointer list-none items-start justify-between gap-3 font-display text-lg marker:hidden">
         {s(b.question)}
+        <span aria-hidden className="mt-1 text-accent transition group-open:rotate-180">
+          ⌄
+        </span>
       </summary>
       <Para text={s(b.answer)} />
     </details>
@@ -258,8 +226,8 @@ function Registry({ b }: { b: ContentItem['body'] }) {
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
-      {title && <h3 className="text-left text-xs uppercase tracking-widest text-muted">{title}</h3>}
-      <div className="grid gap-4 md:grid-cols-2">{children}</div>
+      {title && <h3 className="gz-smallcaps text-left text-sm text-muted">{title}</h3>}
+      <div className="flex flex-col gap-3">{children}</div>
     </div>
   );
 }
@@ -273,7 +241,7 @@ export function SectionBody({ section, today }: { section: ContentSection; today
     case 'schedule': {
       const events = of('event');
       return (
-        <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <ol className="flex flex-col">
           {events.map((i, n) => (
             <Event key={i.id} b={i.body} last={n === events.length - 1 && events.length > 1} />
           ))}
@@ -331,7 +299,7 @@ export function SectionBody({ section, today }: { section: ContentSection; today
     }
     case 'faq':
       return (
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+        <div className="flex w-full flex-col gap-3">
           {of('faq').map((i) => (
             <Faq key={i.id} id={i.id} b={i.body} />
           ))}
@@ -339,7 +307,7 @@ export function SectionBody({ section, today }: { section: ContentSection; today
       );
     case 'registry':
       return (
-        <div className="mx-auto grid w-full max-w-3xl gap-3">
+        <div className="grid w-full gap-3">
           {of('registry').map((i) => (
             <Registry key={i.id} b={i.body} />
           ))}

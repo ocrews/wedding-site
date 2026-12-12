@@ -290,8 +290,58 @@ body {
 [data-edition='weekend'] .gz-bulb-glow {
   filter: drop-shadow(0 0 6px #ffd27a) drop-shadow(0 0 14px rgba(255, 190, 90, 0.6));
 }
+/* The drawings' moving parts (_guest/gazette-art.tsx). Slow, smooth, never flashing. */
+@keyframes gz-sweep {
+  from {
+    transform: rotate(-11deg);
+  }
+  to {
+    transform: rotate(11deg);
+  }
+}
+@keyframes gz-beam {
+  0%,
+  100% {
+    stroke: #9be07a;
+  }
+  50% {
+    stroke: #f3d27a;
+  }
+}
+.gz-laser {
+  transform-box: view-box;
+  transform-origin: 195px 172px;
+  stroke: #9be07a;
+  animation:
+    gz-sweep 6s ease-in-out infinite alternate,
+    gz-beam 9s linear infinite;
+}
+@keyframes gz-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.gz-spin {
+  transform-box: view-box;
+  animation: gz-spin 3s linear infinite;
+}
+@keyframes gz-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.gz-hop {
+  animation: gz-hop 0.5s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .gz-bulb {
+  .gz-bulb,
+  .gz-laser,
+  .gz-spin,
+  .gz-hop {
     animation: none;
   }
 }

@@ -13,7 +13,7 @@ const pill = (on: boolean) =>
     on ? 'border-accent bg-accent text-surface' : 'border-line text-muted hover:border-accent'
   }`;
 const ghost = 'text-sm text-muted underline underline-offset-4 hover:text-text';
-const card = 'rounded-card border border-line bg-surface p-4 text-left sm:p-5';
+const card = 'border-t border-line pt-4 text-left';
 
 function newKey() {
   return crypto.randomUUID();
