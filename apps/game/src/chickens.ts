@@ -36,7 +36,7 @@ export const CHICKEN_HOMES: Readonly<Record<string, Tile>> = {
   'hen-6': { x: 33, y: 27 },
   'hen-7': { x: 50, y: 30 },
   'hen-8': { x: 10, y: 25 },
-  'skittish-1': { x: 55, y: 4 },
+  'skittish-1': { x: 58, y: 5 },
   'skittish-2': { x: 27, y: 36 },
   'skittish-3': { x: 3, y: 33 },
   'rooster-1': { x: 47, y: 14 },

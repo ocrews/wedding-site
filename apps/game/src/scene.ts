@@ -335,6 +335,7 @@ export class WorldScene extends Phaser.Scene {
       tiles('c', art.chair);
       tiles('l', art.logBench);
       each('T', (c, g) => art.tree(c, g.w, g.h, g.x * 7 + g.y));
+      each('Y', (c, g) => art.deadTree(c, g.w, g.h, g.x * 7 + g.y));
     });
     this.add.image(0, 0, 'world').setOrigin(0);
 

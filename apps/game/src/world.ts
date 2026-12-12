@@ -6,16 +6,16 @@ import type { SceneGameId } from '@wedding/schema/game';
  * Legend: see TILES. One character = one 16×16 tile.
  */
 export const MAP: readonly string[] = [
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,.......................F##',
-  ',,,,,,,,==*,,,,,,,,,,,,,,,*==,,,*,,,,,..........~~~~.........F##',
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,.....TT~~~~~~~~~~...TT.F##',
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,CCC.....TT~~~~~~~~~~...TT.F##',
-  ',,,,,,,,===,,,,,,,,,,,,,,,,==,*,,,,CGC...TT..~~~~kkk~~~......F##',
-  ',,,,TT,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,...TT..~~~~~k~~~~......F##',
-  ',,,,TT,,,==,,,*,,,,,,,,,,,,==,,,,*,,,,..........~~k~.......TTF##',
-  ',,,,,,,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,.....................TTF##',
-  ',*,,,,,,,==,PttttPttttPttttP=,,,,,,,rrr.......TT.........TT..F##',
-  ',,,,,,,,,==,tttttttttttttttt,,,,,,,,rrr.......TT....TT...TT..F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,......YY...YY...YY.....F##',
+  ',,,,,,,,==*,,,,,,,,,,,,,,,*==,,,*,,,,,......YY...YY...YY.....F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,........~~~~~~~~...YY..F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,CCC...YY.~~~~~~~~~~~~.YY..F##',
+  ',,,,,,,,===,,,,,,,,,,,,,,,,==,*,,,,CGC...YY~~~~~~~~~~~~~~....F##',
+  ',,,,TT,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,.....~~~~~~~~~~~~~~....F##',
+  ',,,,TT,,,==,,,*,,,,,,,,,,,,==,,,,*,,,,.YY..~~~~~~kkk~~~~~..TTF##',
+  ',,,,,,,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,.YY...~~~~~~k~~~~~...TTF##',
+  ',*,,,,,,,==,PttttPttttPttttP=,,,,,,,rrr.......~~~~k~~~~..TT..F##',
+  ',,,,,,,,,==,tttttttttttttttt,,,,,,,,rrr.............TT...TT..F##',
   ',,,,,,,,,==,ttttttKKKKtttttt,,,,,,,,rrr..TT.........TT.......F##',
   ',,,,,,,,,===tttttttttttttttt,,,,,,,,rrr..TT.::::::::::::::::::##',
   ',,TT,,,,,===tttttttttttttttt,rrrrrrr,,......::::::::::::::::::##',
@@ -68,6 +68,8 @@ export const TILES: Record<string, TileDef> = {
   /** The pond's wooden dock (walkable planks over the water). */
   k: { name: 'dock', solid: false },
   T: { name: 'tree', solid: true },
+  /** Old, half-bare trees around the pond. */
+  Y: { name: 'dead-tree', solid: true },
   R: { name: 'farmhouse', solid: true },
   D: { name: 'front-door', solid: true },
   r: { name: 'barn', solid: true },
@@ -176,7 +178,7 @@ export const NPCS: readonly Npc[] = [
     id: 'fisher',
     name: 'Old angler',
     x: 50,
-    y: 4,
+    y: 6,
     topic: 'play:fishing',
 
     kind: 'person',

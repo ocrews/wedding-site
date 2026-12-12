@@ -213,6 +213,41 @@ export function danceTile(c: Ctx, phase: number) {
 // ------------------------------------------------------------------ structures (w×h tiles)
 
 /** Tree: rounder canopy with clustered highlights, a shadowed underside and roots. */
+/**
+ * An old, mostly bare tree: a gnarled grey trunk, forked branches and only a few sparse clumps of
+ * olive leaves.
+ */
+export function deadTree(c: Ctx, w: number, h: number, seed: number) {
+  const W = w * 16;
+  const H = h * 16;
+  const r = rng(seed * 13 + 5);
+  const cx = Math.floor(W / 2);
+  px(c, cx - 2, H / 2, PAL.deadBark, 4, H / 2 - 2);
+  px(c, cx + 1, H / 2, PAL.deadBarkDark, 1, H / 2 - 2);
+  px(c, cx - 4, H - 3, PAL.deadBark, 2, 1);
+  px(c, cx + 2, H - 3, PAL.deadBark, 2, 1);
+  // branches: a few forks climbing up and out
+  const branch = (x: number, y: number, dx: number, len: number) => {
+    for (let i = 0; i < len; i++) {
+      px(c, x + dx * i, y - i, i < len / 2 ? PAL.deadBark : PAL.deadBarkDark, i < 2 ? 2 : 1, 1);
+      if (i === Math.floor(len / 2)) px(c, x + dx * i - dx * 2, y - i - 2, PAL.deadBarkDark, 1, 2);
+    }
+  };
+  branch(cx - 1, H / 2, -1, 9 + Math.floor(r() * 3));
+  branch(cx, H / 2 - 2, 1, 10 + Math.floor(r() * 3));
+  px(c, cx - 1, H / 2 - 9, PAL.deadBark, 2, 9);
+  px(c, cx, H / 2 - 12, PAL.deadBarkDark, 1, 3);
+  // sparse leaf clumps
+  for (let i = 0; i < 3; i++) {
+    const x = 5 + Math.floor(r() * (W - 12));
+    const y = 3 + Math.floor(r() * (H / 2 - 6));
+    ellipse(c, x, y, 2, 1, PAL.leafOlive);
+    px(c, x - 1, y - 1, PAL.leafOliveLight, 2, 1);
+  }
+  outline(c);
+  shadowUnder(c, cx, H - 2, 6);
+}
+
 export function tree(c: Ctx, w: number, h: number, seed: number) {
   const W = w * 16,
     H = h * 16;
