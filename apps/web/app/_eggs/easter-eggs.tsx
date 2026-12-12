@@ -487,9 +487,9 @@ export function SiteGnome() {
           eggToast(
             body.found
               ? body.unlocked?.length
-                ? `🧙 You found the website gnome! That's all 11. Gnome hat unlocked for ${body.unlocked.join(' & ')}!`
-                : '🧙 You found the website gnome! It counts in the game for your whole household.'
-              : '🧙 You already found this gnome. Sneaky!',
+                ? `You found the website gnome! That's all 11. Gnome hat unlocked for ${body.unlocked.join(' & ')}!`
+                : 'You found the website gnome! It counts in the game for your whole household.'
+              : 'You already found this gnome. Sneaky!',
           );
         } catch {
           setGone(false);

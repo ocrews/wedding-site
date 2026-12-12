@@ -14,7 +14,7 @@ import { z } from 'zod';
  * station in world.ts, and its lines in apps/web/app/play/script.ts. No migration needed.
  */
 export const GAMES = {
-  dance: { name: 'Dance-off', max: 8000, unit: 'pts', scene: true },
+  dance: { name: 'Dance-off', max: 16000, unit: 'pts', scene: true },
   fishing: { name: 'Fishing', max: 400, unit: 'lb', scene: true },
   cornhole: { name: 'Cornhole', max: 24, unit: 'pts', scene: true },
   fireflies: { name: 'Fireflies', max: 120, unit: 'caught', scene: true },

@@ -9,15 +9,19 @@ const LANES = ['left', 'down', 'up', 'right'] as const;
 const LANE_COLORS = T.arrows.map(num);
 const LANE_X = LANES.map((_, i) => 84 + i * 28);
 const HIT_Y = 124;
-const TRAVEL_S = 1.4;
+/** How long an arrow takes to fall to the line; it shrinks as the song goes on. */
+export function travelS(t: number) {
+  return 1.4 - 0.5 * Math.min(1, Math.max(0, (t - 12) / 33));
+}
 const PERFECT = 0.08;
 const GOOD = 0.16;
-const LENGTH_S = 30;
+const LENGTH_S = 45;
 const BEAT = 60 / 112;
 
 interface Note {
   lane: number;
   t: number;
+  travel: number;
   sprite: Phaser.GameObjects.Graphics;
   done: boolean;
 }
@@ -45,7 +49,7 @@ function arrow(g: Phaser.GameObjects.Graphics, lane: number, color: number, fill
 export class DanceScene extends Minigame {
   readonly title = 'DANCE-OFF';
   readonly howTo =
-    'Hit the arrows as they cross the line.\nArrow keys / D F J K, or the big buttons below.';
+    'Hit the arrows as they cross the line.\nIt starts easy and gets faster. Two arrows at once? Hit both!\nArrow keys / D F J K, or the big buttons below.';
   private notes: Note[] = [];
   private start = 0;
   private score = 0;
@@ -125,19 +129,26 @@ export class DanceScene extends Minigame {
 
   protected begin() {
     this.start = this.time.now / 1000;
-    // Notes on the beat, with off-beats creeping in after the first bars.
+    // Three parts: a warm-up on the beat, then off-beats, then fast with two-arrow chords.
     const rnd = new Phaser.Math.RandomDataGenerator([String(Date.now())]);
     let last = -1;
+    const add = (lane: number, t: number) => {
+      const g = this.add.graphics({ x: LANE_X[lane]!, y: -10 });
+      arrow(g, lane, LANE_COLORS[lane]!, true);
+      this.notes.push({ lane, t, travel: travelS(t), sprite: g, done: false });
+    };
     for (let t = 2; t < LENGTH_S; t += BEAT / 2) {
       const onBeat = Math.round((t - 2) / (BEAT / 2)) % 2 === 0;
-      if (!onBeat && (t < 10 || rnd.frac() > 0.3)) continue;
-      if (onBeat && rnd.frac() > 0.8) continue;
+      const part = t < 15 ? 0 : t < 30 ? 1 : 2;
+      const offChance = [0, 0.35, 0.65][part]!;
+      const skipOn = [0.3, 0.12, 0.05][part]!;
+      if (!onBeat && rnd.frac() > offChance) continue;
+      if (onBeat && rnd.frac() < skipOn) continue;
       let lane = rnd.between(0, 3);
       if (lane === last && rnd.frac() > 0.4) lane = (lane + 1) % 4;
       last = lane;
-      const g = this.add.graphics({ x: LANE_X[lane]!, y: -10 });
-      arrow(g, lane, LANE_COLORS[lane]!, true);
-      this.notes.push({ lane, t, sprite: g, done: false });
+      add(lane, t);
+      if (part === 2 && onBeat && rnd.frac() < 0.22) add((lane + 2) % 4, t); // chord
     }
   }
 
@@ -184,7 +195,7 @@ export class DanceScene extends Minigame {
     const now = this.clock();
     for (const n of this.notes) {
       if (n.done) continue;
-      const y = HIT_Y - ((n.t - now) / TRAVEL_S) * (HIT_Y + 10);
+      const y = HIT_Y - ((n.t - now) / n.travel) * (HIT_Y + 10);
       n.sprite.y = y;
       if (now - n.t > GOOD) {
         n.done = true;

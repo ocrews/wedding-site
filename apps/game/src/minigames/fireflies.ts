@@ -11,12 +11,22 @@ const ALIVE = 10;
 const SPEED = 72;
 const CATCH_R = 11;
 
+/** Fireflies glow for a while, then go dark for a while. Only a glowing one can be caught. */
+export const LIT_S = [1.4, 2.2] as const;
+export const DARK_S = [1.6, 3.2] as const;
+/** Is a fly with this blink clock (seconds into its cycle) and cycle lengths glowing? */
+export function isLit(clock: number, lit: number, dark: number) {
+  return clock % (lit + dark) < lit;
+}
+
 interface Fly {
   x: number;
   y: number;
   vx: number;
   vy: number;
   phase: number;
+  lit: number;
+  dark: number;
   glow: Phaser.GameObjects.Arc;
   dot: Phaser.GameObjects.Rectangle;
 }
@@ -25,7 +35,7 @@ interface Fly {
 export class FirefliesScene extends Minigame {
   readonly title = 'FIREFLIES';
   readonly howTo =
-    'Walk into fireflies to catch them.\nArrow keys / WASD, or hold a finger where you want to go.';
+    'Catch fireflies while they GLOW: walk into a lit one.\nDark ones slip away if you bump them, so wait for the light.\nArrow keys / WASD, or hold a finger where you want to go.';
   private start = 0;
   private caught = 0;
   private flies: Fly[] = [];
@@ -94,7 +104,9 @@ export class FirefliesScene extends Minigame {
       y,
       vx: Math.cos(a) * 14,
       vy: Math.sin(a) * 14,
-      phase: Math.random() * 6,
+      lit: Phaser.Math.FloatBetween(LIT_S[0], LIT_S[1]),
+      dark: Phaser.Math.FloatBetween(DARK_S[0], DARK_S[1]),
+      phase: Math.random() * 4,
       glow,
       dot,
     });
@@ -143,20 +155,35 @@ export class FirefliesScene extends Minigame {
       f.vy += Phaser.Math.FloatBetween(-30, 30) * dt;
       const sp = Math.hypot(f.vx, f.vy);
       if (sp > 22) {
-        f.vx *= 22 / sp;
-        f.vy *= 22 / sp;
+        // drift speed is capped; a startled dart slows back down over half a second
+        const k = Math.max(22 / sp, 1 - dt * 2.5);
+        f.vx *= k;
+        f.vy *= k;
       }
       f.x += f.vx * dt;
       f.y += f.vy * dt;
       if (f.x < 6 || f.x > VW - 6) f.vx *= -1;
       if (f.y < 22 || f.y > VH - 6) f.vy *= -1;
-      const lit = (Math.sin(f.phase * 2.4) + 1) / 2;
+      const on = isLit(f.phase, f.lit, f.dark);
+      // fade in/out over a quarter second at each end so it isn't a hard flash
+      const into = f.phase % (f.lit + f.dark);
+      const fade = on ? Math.min(1, into / 0.25, (f.lit - into) / 0.25) : 0;
       f.glow
         .setPosition(f.x, f.y)
-        .setAlpha(0.1 + lit * 0.3)
-        .setRadius(3 + lit * 3);
-      f.dot.setPosition(f.x, f.y).setAlpha(0.4 + lit * 0.6);
-      if (Phaser.Math.Distance.Between(f.x, f.y, cx, cy) <= CATCH_R) {
+        .setAlpha(0.05 + fade * 0.4)
+        .setRadius(2 + fade * 5);
+      f.dot.setPosition(f.x, f.y).setAlpha(on ? 0.5 + fade * 0.5 : 0.25);
+      const touching = Phaser.Math.Distance.Between(f.x, f.y, cx, cy) <= CATCH_R;
+      if (touching && !on) {
+        // a dark firefly startles and darts off
+        const a = Math.atan2(f.y - cy, f.x - cx);
+        f.vx = Math.cos(a) * 60;
+        f.vy = Math.sin(a) * 60;
+        f.x += Math.cos(a) * 4;
+        f.y += Math.sin(a) * 4;
+        continue;
+      }
+      if (touching) {
         this.caught++;
         chip.sfx('pickup');
         const spark = this.add

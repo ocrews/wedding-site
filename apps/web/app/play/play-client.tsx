@@ -42,7 +42,7 @@ export function PlayClient({
 }) {
   const [players, setPlayers] = useState(initialPlayers);
   const [stage, setStage] = useState<
-    { kind: 'pick' } | { kind: 'create' | 'play'; player: Player }
+    { kind: 'pick' } | { kind: 'create' | 'play'; player: Player; back?: 'pick' | 'play' }
   >(() =>
     initialPlayers.length === 1 && initialPlayers[0]!.look
       ? { kind: 'play', player: initialPlayers[0]! }
@@ -73,6 +73,9 @@ export function PlayClient({
           setPlayers((ps) => ps.map((x) => (x.id === p.id ? { ...x, progress } : x)))
         }
         onExit={players.length > 1 ? () => setStage({ kind: 'pick' }) : undefined}
+        onChangeLook={
+          mode === 'guest' ? () => setStage({ kind: 'create', player: p, back: 'play' }) : undefined
+        }
       />
     );
   }
@@ -90,7 +93,9 @@ export function PlayClient({
     const p = stage.player;
     return shell(
       <>
-        <h1 className="font-display text-3xl">Make {p.name}’s character</h1>
+        <h1 className="font-display text-3xl">
+          {p.look ? `Change ${p.name}’s look` : `Make ${p.name}’s character`}
+        </h1>
         {error && <p className="text-sm text-rave">{error}</p>}
         <CharacterCreator
           initial={p.look}
@@ -120,8 +125,15 @@ export function PlayClient({
             }
           }}
         />
-        <button className="text-sm text-muted underline" onClick={() => setStage({ kind: 'pick' })}>
-          Back
+        <button
+          className="text-sm text-muted underline"
+          onClick={() =>
+            setStage(
+              stage.back === 'play' && p.look ? { kind: 'play', player: p } : { kind: 'pick' },
+            )
+          }
+        >
+          {stage.back === 'play' ? 'Back to the game' : 'Back'}
         </button>
       </>,
     );
