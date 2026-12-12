@@ -2,9 +2,10 @@
 
 /* eslint-disable @next/next/no-img-element -- gated images from our own API, not next/image */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deleteMine, loadPage, type Photo, src, tilt } from './api';
+import { deleteMine, loadPage, type Photo, src, tilt, creditOf } from './api';
 import { UploadSheet } from './upload-sheet';
 import { PhotoViewer } from './viewer';
+import { Manicule } from '../ornaments';
 
 /** How many polaroids the row on the page shows; the rest are in "See all". */
 const ROW = 12;
@@ -14,13 +15,18 @@ function Polaroid({ p, onOpen, row = false }: { p: Photo; onOpen: () => void; ro
     <button
       type="button"
       onClick={onOpen}
-      className="block w-full bg-[#e9dfc4] p-2 pb-3 text-left text-[#2a2419] shadow-[2px_4px_0_rgba(0,0,0,.5),4px_10px_18px_rgba(0,0,0,.45)] transition hover:-translate-y-0.5 sm:p-2.5"
+      className="gz-mount block w-full bg-[#e9dfc4] p-2 pb-3 text-left text-[#2a2419] shadow-[2px_4px_0_rgba(0,0,0,.5),4px_10px_18px_rgba(0,0,0,.45)] transition hover:-translate-y-0.5 sm:p-2.5"
       style={{ transform: `rotate(${tilt(p.id, 1.6)}deg)` }}
     >
-      <span className="gz-halftone relative block">
+      <span className="gz-aged relative block">
+        {/* Black paper photo corners hold the print, as in an old album. */}
+        <span aria-hidden className="gz-pc left-0 top-0" />
+        <span aria-hidden className="gz-pc right-0 top-0 -scale-x-100" />
+        <span aria-hidden className="gz-pc bottom-0 left-0 -scale-y-100" />
+        <span aria-hidden className="gz-pc bottom-0 right-0 -scale-100" />
         <img
           src={src(p, 'thumb')}
-          alt={p.caption ?? `Photo from ${p.credit}`}
+          alt={p.caption ?? `Photo from ${creditOf(p)}`}
           width={p.width}
           height={p.height}
           loading="lazy"
@@ -37,7 +43,7 @@ function Polaroid({ p, onOpen, row = false }: { p: Photo; onOpen: () => void; ro
           {p.caption}
         </span>
       )}
-      <span className="mt-0.5 block truncate text-xs text-[#6b6150]">— {p.credit}</span>
+      <span className="mt-0.5 block truncate text-xs text-[#6b6150]">— {creditOf(p)}</span>
     </button>
   );
 }
@@ -213,9 +219,10 @@ export function PhotoWall() {
             <button
               type="button"
               onClick={() => setAll(true)}
-              className="self-center rounded-full border border-accent px-6 py-2.5 font-bold text-accent"
+              className="inline-flex items-center gap-2 self-center px-2 py-2 text-lg italic text-accent hover:text-text"
             >
-              See every photograph →
+              <Manicule />
+              See every photograph
             </button>
           )}
         </>

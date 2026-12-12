@@ -29,6 +29,8 @@ type Authed = (
 const STORY_KEY = 'story';
 /** Largest slice of video sent per request (browsers ask for more as they play). */
 const MAX_RANGE = 2 * 1024 * 1024;
+/** How long a signed video link works. Long enough to watch and seek; short enough not to matter if copied. */
+const SIGNED_SECONDS = 30 * 60;
 const UPLOAD_TTL_MS = 60 * 60 * 1000;
 
 export class StoryError extends Error {
@@ -119,6 +121,16 @@ async function streamVideo(
   key: string | null,
 ) {
   if (!key) throw new StoryError(404, { error: 'not_found' });
+  if (storage.signedUrl) {
+    // Object storage: send the browser straight to R2 with a short-lived signed link, so video
+    // bytes never queue through the api (the household was already checked by the caller).
+    return reply
+      .code(302)
+      .header('cache-control', 'private, no-store')
+      .header('referrer-policy', 'no-referrer')
+      .header('location', await storage.signedUrl(key, SIGNED_SECONDS))
+      .send();
+  }
   const size = await storage.size(key);
   if (!size) throw new StoryError(404, { error: 'not_found' });
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? 'bytes=0-'));

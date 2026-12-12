@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- gated images from our own API, not next/image */
 import { useEffect, useRef, useState } from 'react';
-import { type Photo, src } from './api';
+import { type Photo, src, creditOf } from './api';
 
 /**
  * Full-screen photo viewer: one photo as a big polaroid, previous / next (buttons, arrow keys,
@@ -79,13 +79,22 @@ export function PhotoViewer({
           className="m-0 flex max-h-full max-w-3xl flex-col bg-[#fbf7ee] p-3 pb-4 text-[#2a2419] shadow-2xl"
           style={{ transform: 'rotate(-0.6deg)' }}
         >
+          {/* Sized from the photo's known shape at once (no small-then-grow), with the small copy
+              showing underneath until the full one arrives. */}
           <img
             key={p.id}
             src={src(p, 'full', base)}
-            alt={p.caption ?? `Photo from ${p.credit}`}
+            alt={p.caption ?? `Photo from ${creditOf(p)}`}
             width={p.width}
             height={p.height}
-            className="block max-h-[68dvh] w-auto max-w-full object-contain"
+            decoding="async"
+            className="block max-w-full bg-[#ddd3bd] bg-cover bg-center object-contain"
+            style={{
+              aspectRatio: `${p.width} / ${p.height}`,
+              width: `min(calc(100vw - 3.5rem), 48rem, calc(68dvh * ${p.width / p.height}))`,
+              height: 'auto',
+              backgroundImage: `url(${src(p, 'thumb', base)})`,
+            }}
             draggable={false}
           />
           <figcaption className="mt-3 flex flex-wrap items-end justify-between gap-2">
@@ -93,7 +102,7 @@ export function PhotoViewer({
               {p.caption && (
                 <span className="block font-hand text-2xl leading-tight">{p.caption}</span>
               )}
-              <span className="text-sm text-[#6b6150]">— {p.credit}</span>
+              <span className="text-sm text-[#6b6150]">— {creditOf(p)}</span>
             </span>
             {p.mine && p.status === 'pending' && (
               <span className="rounded-full bg-[#0f241b] px-3 py-1 text-xs font-bold text-[#e0b04a]">

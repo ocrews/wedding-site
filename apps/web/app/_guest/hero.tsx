@@ -135,15 +135,19 @@ export function Hero({
           <p className="font-accent text-xs uppercase tracking-[0.2em] text-accent">{kicker}</p>
           <h1
             id="site-title"
-            className="gz-press select-none font-display text-5xl uppercase leading-[0.95] sm:text-6xl"
+            className="gz-ink gz-press select-none font-display text-5xl uppercase leading-[0.95] sm:text-6xl"
           >
             {headline(title)}
           </h1>
+          {/* The headline's stacked decks, as old front pages set them. */}
           {subline && (
-            <p className="italic text-muted">
+            <p className="border-y border-line px-2 py-1.5 text-xs font-bold uppercase tracking-[0.18em]">
               {subline} · <span className="whitespace-nowrap">Rave to follow</span>
             </p>
           )}
+          <p className="-mt-1 italic text-muted">
+            Dancing until the lamps go out, and somewhat after
+          </p>
           <TentArt className="mt-2 w-full max-w-md" />
           <Clothesline />
           <div className="mt-2 flex w-full flex-col gap-4 sm:flex-row">
@@ -151,7 +155,7 @@ export function Hero({
               href={household.responded ? '/play' : '/play?rsvp=1'}
               className="flex min-h-12 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-accent px-5 py-3 text-sm font-bold text-on-accent"
             >
-              {household.responded ? '▶ Play' : 'RSVP · Fun way'}
+              {household.responded ? 'Play' : 'RSVP · Fun way'}
             </a>
             <a
               href="#rsvp"

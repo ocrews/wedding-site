@@ -12,7 +12,7 @@ import { memoryStore } from '../admin/store.js';
 import { buildApp } from '../app.js';
 import { GUEST_COOKIE } from '../guest/routes.js';
 import { codeCrypto, generateCode } from '../household-code/codes.js';
-import { fsStorage } from '../photos/storage.js';
+import { fsStorage, type PhotoStorage } from '../photos/storage.js';
 import { freshDb, TEST_DATABASE_URL } from '../test/db.js';
 
 const ORIGIN = 'https://pr-1.example.test';
@@ -32,13 +32,14 @@ describe.skipIf(!TEST_DATABASE_URL)('our story (real Postgres, files on disk)', 
   let dir: string;
   let app: ReturnType<typeof buildApp>;
   let admin: Record<string, string>;
+  let storage: PhotoStorage;
   const w = { origin: ORIGIN };
 
   beforeAll(async () => {
     ({ pool, db } = await freshDb());
     dir = await mkdtemp(path.join(tmpdir(), 'story-'));
     const store = memoryStore();
-    const storage = fsStorage(dir);
+    storage = fsStorage(dir);
     app = buildApp(
       {
         version: 't',
@@ -74,6 +75,7 @@ describe.skipIf(!TEST_DATABASE_URL)('our story (real Postgres, files on disk)', 
     await db.execute(sql`delete from site_settings where key = 'story'`);
   });
 
+  let logins = 0;
   async function household(name: string, isTest = false) {
     const [h] = await db
       .insert(households)
@@ -89,6 +91,8 @@ describe.skipIf(!TEST_DATABASE_URL)('our story (real Postgres, files on disk)', 
       url: '/guest/login',
       headers: w,
       payload: { code },
+      // A fresh address per sign-in, so the login guard's per-address limit doesn't trip.
+      remoteAddress: `10.0.0.${++logins}`,
     });
     return {
       id: h!.id,
@@ -261,6 +265,34 @@ describe.skipIf(!TEST_DATABASE_URL)('our story (real Postgres, files on disk)', 
       mode: 'pages',
       fullVideo: false,
     });
+  });
+
+  it('with object storage, signed-in guests are sent to a short-lived signed link', async () => {
+    const film = fakeMp4(2048);
+    const { uploadId } = (
+      await send('POST', '/admin/story/uploads', { target: 'film', bytes: film.length })
+    ).json();
+    await send('PUT', `/admin/story/uploads/${uploadId}/0`, film, admin, {
+      'content-type': 'application/octet-stream',
+    });
+    await send('POST', `/admin/story/uploads/${uploadId}/complete`, {});
+    const a = await household('Cy');
+    storage.signedUrl = async (key, seconds) =>
+      `https://r2.example.test/${key}?sig=x&exp=${seconds}`;
+    try {
+      const r = await get('/guest/story/video/film', a.cookies);
+      expect(r.statusCode).toBe(302);
+      expect(r.headers['cache-control']).toBe('private, no-store');
+      expect(String(r.headers.location)).toMatch(
+        /^https:\/\/r2\.example\.test\/.+clip\.mp4\?sig=x&exp=1800$/,
+      );
+      // No session, no link.
+      const anon = await app.inject({ method: 'GET', url: '/guest/story/video/film' });
+      expect(anon.statusCode).toBe(401);
+      expect(anon.headers.location).toBeUndefined();
+    } finally {
+      delete storage.signedUrl;
+    }
   });
 
   it('the intro film: uploads, streams privately to signed-in guests, survives settings saves', async () => {

@@ -3,7 +3,19 @@
 import type { PointerEvent } from 'react';
 
 const pad =
-  'flex h-14 w-14 select-none items-center justify-center rounded-xl bg-surface/80 text-xl text-text active:bg-accent active:text-surface';
+  'flex h-14 w-14 select-none items-center justify-center border-[1.5px] border-accent bg-[#132017]/90 text-accent shadow-[2px_3px_0_rgba(0,0,0,.5)] active:bg-accent active:text-[#132017]';
+
+/** An engraved triangle pointing the way (rotated per key). */
+const Arrow = ({ turn }: { turn: number }) => (
+  <svg
+    aria-hidden
+    viewBox="0 0 20 20"
+    className="size-4"
+    style={{ transform: `rotate(${turn}deg)` }}
+  >
+    <path d="M10 4 17 15H3z" fill="currentColor" />
+  </svg>
+);
 
 /** On-screen D-pad + A button (hidden when there's a mouse). */
 export function TouchControls({
@@ -14,11 +26,11 @@ export function TouchControls({
   onA: () => void;
 }) {
   return (
-    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-5 [@media(pointer:fine)]:hidden">
+    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] [@media(pointer:fine)]:hidden">
       <DPad setDir={setDir} />
       <button
         aria-label="Talk"
-        className="mb-6 flex h-20 w-20 select-none items-center justify-center rounded-full border-4 border-accent bg-surface/90 font-display text-2xl text-accent active:bg-accent active:text-surface"
+        className="mb-6 flex h-20 w-20 select-none items-center justify-center rounded-full border-[3px] border-[#c9a95e] bg-[radial-gradient(circle_at_35%_30%,#2a3b2e,#0f1812_70%)] font-display text-3xl text-accent shadow-[0_0_0_3px_#3b2f15,3px_4px_0_rgba(0,0,0,.5)] active:translate-y-px"
         onPointerDown={(e) => {
           e.preventDefault();
           onA();
@@ -32,7 +44,7 @@ export function TouchControls({
 
 /** Hold-to-walk arrow pad for touch screens. */
 function DPad({ setDir }: { setDir: (dx: number, dy: number) => void }) {
-  const btn = (label: string, glyph: string, dx: number, dy: number) => (
+  const btn = (label: string, turn: number, dx: number, dy: number) => (
     <button
       aria-label={label}
       className={pad}
@@ -44,19 +56,19 @@ function DPad({ setDir }: { setDir: (dx: number, dy: number) => void }) {
       onPointerUp={() => setDir(0, 0)}
       onPointerCancel={() => setDir(0, 0)}
     >
-      {glyph}
+      <Arrow turn={turn} />
     </button>
   );
   return (
     <div className="grid grid-cols-3 gap-1">
       <span />
-      {btn('Up', '▲', 0, -1)}
+      {btn('Up', 0, 0, -1)}
       <span />
-      {btn('Left', '◀', -1, 0)}
+      {btn('Left', -90, -1, 0)}
       <span />
-      {btn('Right', '▶', 1, 0)}
+      {btn('Right', 90, 1, 0)}
       <span />
-      {btn('Down', '▼', 0, 1)}
+      {btn('Down', 180, 0, 1)}
       <span />
     </div>
   );

@@ -17,6 +17,11 @@ export interface PhotoStorage {
   size(key: string): Promise<number | null>;
   /** Bytes `start..end` (inclusive), for video seeking (HTTP Range). */
   getRange(key: string, start: number, end: number): Promise<Buffer>;
+  /**
+   * A short-lived, signed link the browser can fetch directly (S3/R2 only). Lets big videos skip
+   * the api: the api checks the household first, then hands this out (ADR-0019).
+   */
+  signedUrl?(key: string, seconds: number): Promise<string>;
   delete(key: string): Promise<void>;
   /** Multipart upload for big videos: parts arrive in order, all but the last equal-sized. */
   startMultipart(key: string): Promise<string>;
@@ -140,6 +145,13 @@ export function s3Storage(cfg: S3Config): PhotoStorage {
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`photo storage head failed (${res.status})`);
       return Number(res.headers.get('content-length') ?? 0);
+    },
+    async signedUrl(key, seconds) {
+      const signed = await aws.sign(`${url(key)}?X-Amz-Expires=${seconds}`, {
+        method: 'GET',
+        aws: { signQuery: true },
+      });
+      return signed.url;
     },
     async getRange(key, start, end) {
       const res = await call(key, { method: 'GET', headers: { range: `bytes=${start}-${end}` } });

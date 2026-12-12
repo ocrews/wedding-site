@@ -31,6 +31,8 @@ export const viewport: Viewport = {
   themeColor: '#070c09',
   width: 'device-width',
   initialScale: 1,
+  // Lets the game keep its controls clear of the iPhone's bars (env(safe-area-inset-*)).
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

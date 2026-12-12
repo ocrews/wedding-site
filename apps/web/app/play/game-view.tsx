@@ -443,10 +443,11 @@ export function GameView({
     controls.current.dy = dy;
   }, []);
   const closeOverlay = useCallback(() => setOverlay(null), []);
+  const frame = useVisibleViewport();
   const coupleNames = couple.map((c) => c.name).join(' & ');
 
   return (
-    <div className="fixed inset-0 touch-none overflow-hidden bg-bg">
+    <div ref={frame} className="fixed inset-x-0 top-0 h-dvh touch-none overflow-hidden bg-bg">
       <div ref={host} className="absolute inset-0" aria-label="Game" />
 
       {!playing && (
@@ -549,4 +550,44 @@ export function GameView({
       {dialog && <DialogBox dialog={dialog} setDialog={setDialog} />}
     </div>
   );
+}
+
+/**
+ * iPhone Safari can slide its address bar over a full-screen page after an app switch, covering
+ * the bottom of the pad. Size the game to the part of the screen that is actually visible, and
+ * re-measure whenever that changes (resize, bars moving, coming back to the tab).
+ */
+function useVisibleViewport() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const fit = () => {
+      const el = ref.current;
+      if (!el) return;
+      el.style.height = `${Math.round(vv?.height ?? window.innerHeight)}px`;
+      el.style.top = `${Math.round(vv?.offsetTop ?? 0)}px`;
+      if (window.scrollY) window.scrollTo(0, 0);
+    };
+    fit();
+    const later = () => {
+      fit();
+      // Safari settles its bars a moment after returning; measure again then.
+      setTimeout(fit, 350);
+    };
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
+    window.addEventListener('resize', fit);
+    window.addEventListener('orientationchange', later);
+    window.addEventListener('pageshow', later);
+    document.addEventListener('visibilitychange', later);
+    return () => {
+      vv?.removeEventListener('resize', fit);
+      vv?.removeEventListener('scroll', fit);
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('orientationchange', later);
+      window.removeEventListener('pageshow', later);
+      document.removeEventListener('visibilitychange', later);
+    };
+  }, []);
+  return ref;
 }
