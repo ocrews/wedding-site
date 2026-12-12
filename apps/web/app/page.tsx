@@ -3,7 +3,7 @@ import { CodeEntry } from './_guest/code-entry';
 import { EasterEggs, SiteGnome } from './_eggs/easter-eggs';
 import { Hero, Masthead, edition } from './_guest/hero';
 import { SocietyPages } from './_guest/society';
-import { PageModule } from './_guest/modules';
+import { columnSpan, PageModule } from './_guest/modules';
 import { ReportProblem } from './_guest/report-problem';
 import { SiteNav } from './_guest/site-nav';
 import { StoryGate } from './_guest/story/gate';
@@ -81,6 +81,13 @@ export default async function Home() {
   const today = new Date().toISOString().slice(0, 10);
 
   const ed = edition(site.weddingAt);
+  // The front page carries the schedule (left) and travel + stay (right) when they're switched on;
+  // every other module flows into newspaper columns below, in admin's order.
+  const FRONT = ['schedule', 'travel', 'stay'];
+  const front = (key: string) => sections.find((x) => x.key === key);
+  const mod = (sec: (typeof sections)[number] | undefined) =>
+    sec && <PageModule key={sec.key} section={sec} household={h} today={today} />;
+  const rest = sections.filter((x) => !FRONT.includes(x.key));
 
   // One look for every guest now: The Wedding Gazette (the old theme presets are retired).
   return (
@@ -92,25 +99,42 @@ export default async function Home() {
     >
       {/* If the story fails to load, there's no gate: the page is never a dead end. */}
       {story && <StoryGate story={story} responded={h.responded} />}
-      <SiteNav
-        brand={monogram(title)}
-        tabs={sections.map(({ key, label }) => ({ key, label }))}
-        story={!!story}
-      />
+      <SiteNav tabs={sections.map(({ key, label }) => ({ key, label }))} story={!!story} />
       <div className="px-2 py-3 sm:px-6 sm:py-6">
         <div className="gz-sheet mx-auto max-w-6xl">
-          <main className="flex flex-col gap-16 px-4 pb-16 sm:px-8">
-            <Hero title={title} site={site} household={h} edition={ed} />
-            {sections.map((sec) => (
-              <PageModule key={sec.key} section={sec} household={h} today={today} />
-            ))}
+          <main className="flex flex-col gap-12 px-4 pb-10 sm:px-8">
+            <Hero
+              title={title}
+              site={site}
+              household={h}
+              edition={ed}
+              left={mod(front('schedule'))}
+              right={
+                <>
+                  {mod(front('travel'))}
+                  {mod(front('stay'))}
+                </>
+              }
+            />
+            <div className="grid gap-x-10 gap-y-12 lg:grid-flow-row-dense lg:grid-cols-3">
+              {rest.map((sec) => (
+                <PageModule
+                  key={sec.key}
+                  section={sec}
+                  household={h}
+                  today={today}
+                  className={columnSpan(sec.key)}
+                />
+              ))}
+              <SocietyPages />
+            </div>
           </main>
-          <SocietyPages />
-          <footer className="gz-rule mx-4 flex flex-col items-center gap-3 py-8 text-sm text-muted sm:mx-8">
-            <span className="font-masthead text-3xl text-accent">The Wedding Gazette</span>
-            <span className="gz-smallcaps text-xs">
-              Printed under canvas · {monogram(title)} · All rights reserved
+          <footer className="gz-rule mx-4 flex flex-col items-center gap-2 py-6 text-center text-xs italic text-muted sm:mx-8">
+            <span>
+              Late edition: on the wedding weekend the front page reprints itself to announce
+              tonight.
             </span>
+            <span>Printed with love under canvas · {monogram(title)}</span>
             <ReportProblem />
             <SiteGnome />
           </footer>

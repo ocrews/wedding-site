@@ -1,58 +1,56 @@
 /**
- * The back page: a few clippings pasted on near the bottom of the paper. Small nods to the game
- * (the two friendly spirits by the pond, the cheese-loving cat, the hens at large). Generic text
- * only: no names.
+ * The back page's clippings, pasted on: small nods to the game (the two friendly spirits by the
+ * pond, the cheese-loving cat, the hens at large). Generic text only: no names. Set as one
+ * newspaper column at the end of the page.
  */
 const CLIPS = [
   {
     head: 'Society Pages',
-    body: 'Two friendly spirits have been seen drifting about the pond of an evening, halos and all. They are said to dispense advice to anyone who stops to chat, wanted or not.',
-    tilt: -1.5,
+    body: 'Two friendly spirits have been sighted drifting near the pond, halos and all. Readers may say hello in the game; advice is dispensed whether wanted or not.',
+    tilt: -1.2,
   },
   {
     head: 'Found',
-    body: 'One orange cat of excellent fluff. Answers to nobody. Will accept cheese, and only cheese. Enquire by the coop.',
-    tilt: 1.2,
+    body: 'One orange cat of excellent fluff. Will accept cheese, and only cheese. Ask at the coop.',
+    tilt: 1,
   },
   {
     head: 'Notice',
-    body: 'Twelve hens remain at large on the grounds. Any guest who returns them to the coop shall be handsomely rewarded with a hat.',
-    tilt: -0.8,
+    body: 'Twelve hens remain at large on the grounds. Whoever returns them to the coop shall be rewarded with a hat.',
+    tilt: -0.6,
     chicken: true,
   },
 ];
 
 export function SocietyPages() {
   return (
-    <aside aria-label="From the back pages" className="px-4 pb-10 sm:px-8">
-      <div className="gz-rule mb-6" />
-      <p className="gz-smallcaps mb-6 text-center text-sm text-muted">From the back pages</p>
-      <ul className="grid gap-6 sm:grid-cols-3">
-        {CLIPS.map((c) => (
-          <li
-            key={c.head}
-            className="gz-clip relative border border-line bg-surface p-4 pt-5 text-left"
-            style={{ transform: `rotate(${c.tilt}deg)` }}
-          >
-            <span aria-hidden className="gz-tape -top-2 left-1/2 -translate-x-1/2 rotate-[-4deg]" />
-            <p className="font-display text-2xl">{c.head}</p>
-            <div className="gz-rule-thin my-2" />
-            <p className="text-sm leading-relaxed text-muted">
-              {c.chicken && (
-                // eslint-disable-next-line @next/next/no-img-element -- static drawing
-                <img
-                  src="/gazette/chicken.svg"
-                  alt=""
-                  width={44}
-                  height={44}
-                  className="float-right ml-2 size-11"
-                />
-              )}
-              {c.body}
-            </p>
-          </li>
-        ))}
-      </ul>
+    <aside aria-label="Society pages" className="gz-rule flex flex-col gap-6 pt-6">
+      {CLIPS.map((c) => (
+        <div
+          key={c.head}
+          className="gz-clip relative border border-line bg-surface p-4 pt-5 text-left"
+          style={{ transform: `rotate(${c.tilt}deg)` }}
+        >
+          <span aria-hidden className="gz-tape -top-2 left-4 rotate-[-6deg]" />
+          <span aria-hidden className="gz-tape -top-2 right-4 rotate-[5deg]" />
+          <p className="font-accent text-xs font-bold uppercase tracking-[0.16em] text-accent">
+            {c.head}
+          </p>
+          <p className="mt-1 font-accent text-sm leading-relaxed">
+            {c.chicken && (
+              // eslint-disable-next-line @next/next/no-img-element -- static drawing
+              <img
+                src="/gazette/chicken.svg"
+                alt=""
+                width={44}
+                height={44}
+                className="float-right ml-2 size-10"
+              />
+            )}
+            {c.body}
+          </p>
+        </div>
+      ))}
     </aside>
   );
 }
