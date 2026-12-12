@@ -389,6 +389,19 @@ export function djBooth(c: Ctx, w: number) {
   outline(c);
 }
 
+/** Dock planks over the pond: boards across, posts at the corners, a shadow on the water. */
+export function dock(c: Ctx) {
+  px(c, 1, 0, PAL.waterDark, 15, 16);
+  px(c, 0, 0, PAL.plank, 15, 15);
+  for (let y = 0; y < 15; y += 3) {
+    px(c, 0, y, PAL.plankLight, 15, 1);
+    px(c, 0, y + 2, PAL.plankDark, 15, 1);
+    px(c, 3 + ((y / 3) % 2) * 6, y + 1, PAL.barkDark);
+  }
+  px(c, 0, 13, PAL.barkDark, 2, 3);
+  px(c, 13, 13, PAL.barkDark, 2, 3);
+}
+
 /** Hay bale: rounded top, straw texture and twine bands. */
 export function hayBale(c: Ctx) {
   px(c, 1, 5, PAL.hay, 14, 10);

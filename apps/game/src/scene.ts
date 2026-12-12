@@ -156,6 +156,7 @@ const GROUND_OF: Record<string, string> = {
   P: 'tent-floor',
   K: 'tent-floor',
   '~': 'water',
+  k: 'water',
   h: 'gravel',
   r: 'gravel',
 };
@@ -328,6 +329,7 @@ export class WorldScene extends Phaser.Scene {
       each('o', (c, g) => art.pool(c, g.w, g.h));
       each('A', (c, g) => art.arch(c, g.w));
       each('K', (c, g) => art.djBooth(c, g.w));
+      tiles('k', art.dock);
       tiles('h', art.hayBale);
       tiles('b', art.barrel);
       tiles('c', art.chair);
