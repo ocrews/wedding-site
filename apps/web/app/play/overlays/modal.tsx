@@ -35,7 +35,8 @@ export function Modal({
             ✕
           </button>
         </div>
-        <div className="mt-2 overflow-y-auto">{children}</div>
+        {/* Room for the scrollbar so it never covers right-aligned values. */}
+        <div className="mt-2 overflow-y-auto pr-3 [scrollbar-gutter:stable]">{children}</div>
       </div>
     </div>
   );

@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import { Countdown } from './countdown';
+import { TentArt } from './gazette-art';
 import { Clothesline } from './photos/clothesline';
 import type { Household, SiteSettings } from './types';
 
@@ -44,114 +46,126 @@ const EDITION_LABEL: Record<Edition, string> = {
   tonight: 'Special Late Edition',
 };
 
-/** The nameplate: "The Wedding Gazette" in blackletter between two rules, with the folio line. */
-export function Masthead({ edition: ed }: { edition: Edition }) {
+/**
+ * The nameplate: the folio line, "The Wedding Gazette" in blackletter with an embossed seal, and
+ * (signed in) the household's welcome line between double rules.
+ */
+export function Masthead({ edition: ed, welcome }: { edition: Edition; welcome?: ReactNode }) {
   return (
     <div className="w-full text-center">
       <div className="gz-smallcaps flex items-center justify-between gap-2 border-b border-line pb-1 text-[0.7rem] text-muted sm:text-xs">
         <span>Vol. I · No. 1</span>
         <span className="text-accent">{EDITION_LABEL[ed]}</span>
-        <span>Price: one reply</span>
+        <span>Price: one RSVP</span>
       </div>
-      <div className="flex items-center justify-center gap-4 py-2 sm:gap-8">
-        <span aria-hidden className="gz-seal hidden size-16 shrink-0 text-[0.55rem] sm:flex">
+      <div className="flex items-center justify-center gap-5 py-3">
+        <p className="gz-press font-masthead text-[2.5rem] leading-none text-text [text-shadow:0_0_18px_rgba(255,226,150,.18),0_1px_0_#000] sm:text-7xl lg:text-8xl">
+          The Wedding Gazette
+        </p>
+        <span aria-hidden className="gz-seal hidden size-20 shrink-0 text-[0.6rem] sm:flex">
           O &amp; H
           <br />
           EST.
           <br />
           MMXXVII
         </span>
-        <p className="gz-press font-masthead text-[2.6rem] leading-none text-text sm:text-7xl lg:text-8xl">
-          The Wedding Gazette
-        </p>
-        <span aria-hidden className="gz-seal hidden size-16 shrink-0 text-[0.55rem] sm:flex">
-          ALL
-          <br />
-          THE NEWS
-          <br />
-          FIT TO DANCE
-        </span>
       </div>
       <div className="gz-rule" />
+      {welcome && (
+        <>
+          <p className="py-1.5 text-sm italic">{welcome}</p>
+          <div className="gz-rule" />
+        </>
+      )}
     </div>
   );
 }
 
 function status(h: Household) {
-  if (!h.responded) return { text: 'We’ve not yet had your reply', cta: 'RSVP', yes: false };
+  if (!h.responded) return { text: 'not yet received', yes: false };
   const coming = h.invited.filter((g) => g.attending).length + h.extras.length;
   return coming > 0
-    ? { text: `${coming} attending from your household`, cta: 'Amend RSVP', yes: true }
-    : { text: 'Sorry you can’t attend', cta: 'Change RSVP', yes: false };
+    ? { text: `received · ${coming} attending`, yes: true }
+    : { text: 'received · regretfully declined', yes: false };
+}
+
+/** "Owen & Haley" → "Owen & Haley to wed under canvas"; any other title stands as it is. */
+export function headline(title: string) {
+  return title.includes('&') ? `${title} to wed under canvas` : title;
 }
 
 /**
- * The front page: nameplate, the inked tent with the photo string lights under it, then the
- * headline (names), date, countdown, the household's RSVP status and the two ways to RSVP (the
- * form, or the DJ in the game). On wide screens the drawing and the story sit side by side.
+ * The front page, in three columns on wide screens (stacked on phones, lead story first):
+ * left, the countdown and the order of proceedings; middle, the headline, the inked tent and the
+ * photo string lights and the two ways to RSVP; right, getting there and lodgings. The side
+ * columns are the schedule / travel / stay modules when admin has them switched on.
  */
 export function Hero({
   title,
   site,
   household,
   edition: ed,
+  left,
+  right,
 }: {
   title: string;
   site: SiteSettings;
   household: Household;
   edition: Edition;
+  left?: ReactNode;
+  right?: ReactNode;
 }) {
   const s = status(household);
   const subline = site.subline ?? weddingDay(site.weddingAt);
-  const kicker =
-    ed === 'tonight'
-      ? 'Tonight! Wed under canvas'
-      : (site.tagline ?? 'Extra! Extra! You are cordially invited to a party under the tent');
+  const kicker = ed === 'tonight' ? 'Tonight! Tonight!' : (site.tagline ?? 'Extra! Extra!');
   return (
-    <header className="flex flex-col items-center gap-6 pt-4 text-center">
-      <Masthead edition={ed} />
-      <div className="grid w-full items-center gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-10">
-        <div className="flex flex-col items-center">
-          {/* eslint-disable-next-line @next/next/no-img-element -- static drawing */}
-          <img
-            src="/gazette/tent.svg"
-            alt="A hand-inked drawing of the striped party tent wrapped in ivy, the couple at the DJ table with lasers behind them"
-            width={390}
-            height={260}
-            className="w-full max-w-xl"
-          />
-          <Clothesline />
-        </div>
-        <div className="flex flex-col items-center gap-5 lg:border-l lg:border-line lg:pl-10">
-          <p className="font-accent text-sm uppercase tracking-[0.18em] text-accent">{kicker}</p>
+    <header className="flex flex-col gap-6 pt-4">
+      <Masthead
+        edition={ed}
+        welcome={
+          <>
+            Welcome, <span className="font-bold not-italic">{household.greeting}</span> · Your
+            reply: <span className={s.yes ? 'text-moss' : 'text-rave'}>{s.text}</span>
+          </>
+        }
+      />
+      <div className="grid gap-10 lg:grid-cols-[1fr_1.55fr_1fr] lg:gap-0">
+        {/* Middle column first in the markup so phones lead with the headline. */}
+        <div className="flex flex-col items-center gap-4 text-center lg:order-2 lg:border-x lg:border-line lg:px-8">
+          <p className="font-accent text-xs uppercase tracking-[0.2em] text-accent">{kicker}</p>
           <h1
             id="site-title"
-            className="gz-press select-none font-display text-6xl leading-[0.95] sm:text-8xl"
+            className="gz-press select-none font-display text-5xl uppercase leading-[0.95] sm:text-6xl"
           >
-            {title}
+            {headline(title)}
           </h1>
-          {subline && <p className="gz-smallcaps text-lg text-muted">{subline}</p>}
-          <div className="gz-rule-thin w-full max-w-sm" />
-          {site.weddingAt && <Countdown at={site.weddingAt} />}
-          <p className="italic">
-            Welcome, <span className="font-bold not-italic">{household.greeting}</span>.{' '}
-            <span className={s.yes ? 'text-moss' : 'text-accent'}>{s.text}.</span>
-          </p>
-          <div className="flex w-full max-w-xl flex-col gap-4 sm:flex-row">
-            <a
-              href="#rsvp"
-              className="flex min-h-12 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-accent px-6 py-3 text-base font-bold text-on-accent"
-            >
-              {s.cta}
-            </a>
+          {subline && (
+            <p className="italic text-muted">
+              {subline} · <span className="whitespace-nowrap">Rave to follow</span>
+            </p>
+          )}
+          <TentArt className="mt-2 w-full max-w-md" />
+          <Clothesline />
+          <div className="mt-2 flex w-full flex-col gap-4 sm:flex-row">
             <a
               href={household.responded ? '/play' : '/play?rsvp=1'}
-              className="flex min-h-12 flex-1 items-center justify-center whitespace-nowrap rounded-full border-2 border-accent px-6 py-3 text-base font-bold text-accent"
+              className="flex min-h-12 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-accent px-5 py-3 text-sm font-bold text-on-accent"
             >
-              {household.responded ? '▶ Play' : '▶ RSVP (the fun way)'}
+              {household.responded ? '▶ Play' : 'RSVP · Fun way'}
+            </a>
+            <a
+              href="#rsvp"
+              className="flex min-h-12 flex-1 items-center justify-center whitespace-nowrap rounded-full border-2 border-accent px-5 py-3 text-sm font-bold uppercase tracking-[0.06em] text-accent"
+            >
+              {household.responded ? 'Amend RSVP' : 'RSVP · By post'}
             </a>
           </div>
         </div>
+        <div className="flex flex-col gap-8 lg:order-1 lg:pr-8">
+          {site.weddingAt && <Countdown at={site.weddingAt} />}
+          {left}
+        </div>
+        <div className="flex flex-col gap-8 lg:order-3 lg:pl-8">{right}</div>
       </div>
     </header>
   );

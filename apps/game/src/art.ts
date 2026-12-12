@@ -1095,11 +1095,13 @@ const EYE_ART: Record<(typeof EYES)[number], Draw> = {
     }
   },
   lashes: (c, p) => {
+    // A little outward flick level with the top of each eye. (Up above the outer corner it read
+    // as a frowning brow.)
     EYE_ART.dots(c, p);
-    if (p.side) px(c, p.left ? 4 : 11, 4, PAL.ink, 1, 1);
+    if (p.side) px(c, p.left ? eyeX(p) + 1 : eyeX(p) - 1, 5, PAL.ink, 1, 1);
     else {
-      px(c, 5, 4, PAL.ink, 1, 1);
-      px(c, 10, 4, PAL.ink, 1, 1);
+      px(c, 5, 5, PAL.ink, 1, 1);
+      px(c, 10, 5, PAL.ink, 1, 1);
     }
   },
 };
@@ -1518,7 +1520,10 @@ export function npcLook(seed: number): AvatarLook {
       7,
     ),
     hairColor: (seed * 5) % 6,
-    eyes: pick(EYES, 3),
+    // Friendly faces only: sleepy eyes read as unimpressed on a crowd of NPCs. Soft brows,
+    // sitting a row above the eyes, keep them looking pleasant.
+    eyes: pick(['dots', 'happy', 'wide', 'lashes'] as const, 3),
+    brows: seed % 3 === 1 ? 'soft' : 'none',
     cheeks: pick(CHEEKS, 5),
     topStyle: pick(
       TOP_STYLES.filter((s) => s !== 'cloak'),
@@ -1528,6 +1533,8 @@ export function npcLook(seed: number): AvatarLook {
     bottom: 7,
     facialHair: seed % 3 === 0 ? pick(FACIAL_HAIR, 13) : 'none',
     glasses: seed % 4 === 1 ? pick(GLASSES.slice(1), 3) : 'none',
+    // Behind a frame, big eyes read as a scowl; glasses-wearers get smiling eyes.
+    ...(seed % 4 === 1 ? { eyes: 'happy' as const } : {}),
   };
 }
 
