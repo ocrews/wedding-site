@@ -24,6 +24,8 @@ WORKDIR /app
 # Standalone output: minimal server + traced node_modules. Static assets copied alongside.
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+# Static files (the Gazette drawings) served from /.
+COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 # Runtime never uses a package manager; removing them drops their CVEs and attack surface.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

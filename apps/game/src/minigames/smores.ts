@@ -9,8 +9,17 @@ const T = GAME_THEME.smores;
 export const LENGTH_S = 60;
 /** Seconds to toast from raw to the middle of golden at normal heat. */
 const TOAST_S = 1.7;
-/** Toast zones (0 = raw, 1 = on fire). Past `okTo` it's dark but still edible. */
-export const ZONES = { okFrom: 0.45, goldFrom: 0.58, goldTo: 0.8, okTo: 0.9 } as const;
+/**
+ * The golden window is narrow and it moves: as the fire shifts, the "just right" point slides up
+ * and down the meter, so you watch both the marshmallow and the target. Widths are fractions of
+ * the meter (0 = raw, 1 = on fire).
+ */
+export const GOLD_W = 0.11;
+export const OK_W = 0.11;
+/** Where the golden window is centred at time t (seconds). Stays between ~0.42 and ~0.84. */
+export function goldCenter(t: number) {
+  return 0.63 + 0.14 * Math.sin(t * 0.9) + 0.07 * Math.sin(t * 2.3 + 1.1);
+}
 /** Flare-ups: every FLARE_EVERY_S (±40%) the fire roars for FLARE_S and toasts FLARE_HEAT× faster. */
 const FLARE_EVERY_S = 4.5;
 const FLARE_S = 1.3;
@@ -21,15 +30,16 @@ export type Verdict = 'raw' | 'toasty' | 'perfect' | 'burnt';
 /** How done a marshmallow is after `dt` seconds (pure; unit-tested). */
 export function stepToast(level: number, dt: number, roasting: boolean, heat: number) {
   if (!roasting) return level;
-  return Math.min(1, level + (dt * heat * (ZONES.goldFrom + ZONES.goldTo)) / 2 / TOAST_S);
+  return Math.min(1, level + (dt * heat * 0.63) / TOAST_S);
 }
 
-/** What pulling it out of the fire at `level` gets you. */
-export function judge(level: number): Verdict {
+/** What pulling it out of the fire at `level` gets you, with the golden window centred at `c`. */
+export function judge(level: number, c: number): Verdict {
   if (level >= 1) return 'burnt';
-  if (level >= ZONES.goldFrom && level <= ZONES.goldTo) return 'perfect';
-  if (level >= ZONES.okFrom) return 'toasty';
-  return 'raw';
+  const d = level - c;
+  if (Math.abs(d) <= GOLD_W / 2) return 'perfect';
+  if (Math.abs(d) <= GOLD_W / 2 + OK_W) return 'toasty';
+  return d < 0 ? 'raw' : 'toasty';
 }
 
 /** Marshmallow colour for a toast level: white → gold → brown → char. */
@@ -60,13 +70,13 @@ const PLATE = { x: 214, y: 140 };
 
 /**
  * S'mores at the bonfire: HOLD to toast the marshmallow in the fire, LET GO to pull it out.
- * Out in the golden zone = a perfect s'more (+1). Too early, it stays on the stick; too long,
- * it catches fire. Watch for flare-ups. 60 seconds.
+ * Out while the marker is in the gold band = a perfect s'more (+1). The fire keeps shifting, so
+ * the gold band drifts along the meter; flare-ups toast faster. Too long and it catches fire.
  */
 export class SmoresScene extends Minigame {
   readonly title = 'S’MORES';
   readonly howTo =
-    'HOLD (finger, mouse or Space) to toast.\nLet go when it’s golden for a perfect s’more.\nToo long and it catches fire! Watch for flare-ups.';
+    'HOLD (finger, mouse or Space) to toast.\nLet go when the marker is in the gold band.\nThe fire shifts, so the gold band keeps moving!';
   private start = 0;
   private level = 0;
   private roasting = false;
@@ -168,8 +178,13 @@ export class SmoresScene extends Minigame {
     if (!down) this.pullOut();
   }
 
+  /** Seconds since the round began (drives the drifting golden window). */
+  private clockS() {
+    return this.start ? (this.time.now - this.start) / 1000 : 0;
+  }
+
   private pullOut() {
-    const v = judge(this.level);
+    const v = judge(this.level, goldCenter(this.clockS()));
     if (v === 'burnt') return;
     if (v === 'raw') {
       if (this.level > 0.05) this.say('Not yet… keep toasting');
@@ -186,7 +201,9 @@ export class SmoresScene extends Minigame {
       this.say('Perfect! +1');
     } else {
       chip.sfx('hit');
-      this.say(this.level < ZONES.goldFrom ? 'Toasty (a bit pale)' : 'Toasty (a bit dark)');
+      this.say(
+        this.level < goldCenter(this.clockS()) ? 'Toasty (a bit pale)' : 'Toasty (a bit dark)',
+      );
     }
     this.addSmore(this.level);
     this.busyUntil = this.time.now + 450;
@@ -254,7 +271,8 @@ export class SmoresScene extends Minigame {
     const tall = 18 + (this.heat - 1) * 22;
     const tongues = [-9, -3, 3, 9];
     tongues.forEach((dx, i) => {
-      const sway = calm ? 0 : Math.sin(t * 2.4 + i * 1.7) * 2;
+      const lean = (goldCenter(this.clockS()) - 0.63) * 30;
+      const sway = (calm ? 0 : Math.sin(t * 2.4 + i * 1.7) * 2) + lean;
       const h = tall * (i === 1 || i === 2 ? 1 : 0.7) + (calm ? 0 : Math.sin(t * 3 + i) * 2);
       g.fillStyle(num(T.ember), 1);
       g.fillTriangle(
@@ -295,18 +313,11 @@ export class SmoresScene extends Minigame {
     const w = 120;
     g.clear();
     g.fillStyle(num(T.meter), 0.85).fillRect(x - 1, y - 1, w + 2, 8);
-    g.fillStyle(num(T.ok), 0.7).fillRect(
-      x + w * ZONES.okFrom,
-      y,
-      w * (ZONES.okTo - ZONES.okFrom),
-      6,
-    );
-    g.fillStyle(num(T.zone), 0.9).fillRect(
-      x + w * ZONES.goldFrom,
-      y,
-      w * (ZONES.goldTo - ZONES.goldFrom),
-      6,
-    );
+    const c = goldCenter(this.clockS());
+    const okFrom = Math.max(0, c - GOLD_W / 2 - OK_W);
+    const okTo = Math.min(0.97, c + GOLD_W / 2 + OK_W);
+    g.fillStyle(num(T.ok), 0.7).fillRect(x + w * okFrom, y, w * (okTo - okFrom), 6);
+    g.fillStyle(num(T.zone), 0.95).fillRect(x + w * (c - GOLD_W / 2), y, w * GOLD_W, 6);
     g.fillStyle(num(T.ember), 0.9).fillRect(x + w * 0.96, y, w * 0.04, 6);
     g.fillStyle(toastColor(this.level), 1).fillRect(x + w * this.level - 1, y - 3, 3, 12);
     g.lineStyle(1, num(UI.outline), 1).strokeRect(x + w * this.level - 1, y - 3, 3, 12);

@@ -5,6 +5,17 @@
  */
 
 export const PAL = {
+  dirt: '#b98d58',
+  dirtDark: '#9c7445',
+  dirtLight: '#d1a96f',
+  smoke: '#e8e4dc',
+  shoeShine: '#7a5a3e',
+  deadBark: '#8a7f72',
+  deadBarkDark: '#5f564c',
+  leafOlive: '#6f7a3a',
+  leafOliveLight: '#8c9548',
+  poolTile: '#e9f2f4',
+  poolDeep: '#2f8fc0',
   ink: '#1d1a24',
   shadow: 'rgba(16,24,18,0.28)',
   meadow: '#4a8c3f',

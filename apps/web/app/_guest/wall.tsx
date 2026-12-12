@@ -32,11 +32,11 @@ export function Wall() {
   return (
     <div className="flex flex-col gap-5">
       {error ? (
-        <p className="text-center text-muted">The wall didn’t load.</p>
+        <p className="text-center text-muted">The notice board failed to arrive.</p>
       ) : !notes ? (
         <p className="text-center text-muted">Loading…</p>
       ) : notes.length === 0 ? (
-        <p className="text-center text-muted">No messages yet. Leave the first one!</p>
+        <p className="text-center text-muted">No notes posted yet. Leave the first!</p>
       ) : (
         <ul className="columns-1 gap-4 sm:columns-2 lg:columns-3">
           {notes.map((n) => (
@@ -54,7 +54,7 @@ export function Wall() {
         href="/play"
         className="self-center rounded-full border border-accent px-5 py-2.5 text-sm transition hover:bg-accent hover:text-on-accent"
       >
-        Leave a message in the game ▶
+        Post a note in the game ▶
       </Link>
     </div>
   );

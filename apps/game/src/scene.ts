@@ -156,6 +156,7 @@ const GROUND_OF: Record<string, string> = {
   P: 'tent-floor',
   K: 'tent-floor',
   '~': 'water',
+  k: 'water',
   h: 'gravel',
   r: 'gravel',
 };
@@ -242,7 +243,10 @@ export class WorldScene extends Phaser.Scene {
   private hinted: Talker | null = null;
   private talkers: Talker[] = [];
   private occupied = new Set<string>();
-  private pickups = new Map<string, { p: Pickup; img: Phaser.GameObjects.Image }>();
+  private pickups = new Map<
+    string,
+    { p: Pickup; img: Phaser.GameObjects.Image; spark: Phaser.GameObjects.Image }
+  >();
   private progress: WorldProgress = { gnomes: [], quests: {} };
   private emoting = false;
   private tripStart = -1;
@@ -315,24 +319,34 @@ export class WorldScene extends Phaser.Scene {
             if (tileAt(x, y) === ch) stamp(ctx, x * TILE, y * TILE, TILE, TILE, draw);
       };
       tiles('F', art.fence);
-      each('RD', (c, g) => {
-        const door = g.tiles.find(([x, y]) => tileAt(x, y) === 'D');
-        art.hillHome(c, g.w, g.h, door ? door[1] - g.y : Math.floor(g.h / 2));
-      });
+      each('RD', (c, g) => art.farmhouse(c, g.w, g.h));
       each('r', (c, g) => art.barn(c, g.w, g.h, g.w * g.h < 20));
       each('S', (c, g) => art.shed(c, g.w, g.h));
       each('CG', (c, g) => {
         const gate = g.tiles.find(([x, y]) => tileAt(x, y) === 'G');
         art.coop(c, g.w, g.h, gate ? gate[0] - g.x : 1);
       });
-      each('o', (c, g) => art.fountain(c, g.w, g.h));
+      each('o', (c, g) => art.pool(c, g.w, g.h));
       each('A', (c, g) => art.arch(c, g.w));
       each('K', (c, g) => art.djBooth(c, g.w));
+      tiles('k', art.dock);
       tiles('h', art.hayBale);
       tiles('b', art.barrel);
       tiles('c', art.chair);
       tiles('l', art.logBench);
       each('T', (c, g) => art.tree(c, g.w, g.h, g.x * 7 + g.y));
+      // Old trees are 2×2 each; ones that touch still draw as separate trees.
+      for (const g of components('Y')) {
+        const left = new Set(g.tiles.map(([x, y]) => `${x},${y}`));
+        for (const [x, y] of [...g.tiles].sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
+          if (!left.has(`${x},${y}`)) continue;
+          for (const k of [`${x},${y}`, `${x + 1},${y}`, `${x},${y + 1}`, `${x + 1},${y + 1}`])
+            left.delete(k);
+          stamp(ctx, x * TILE, y * TILE, 2 * TILE, 2 * TILE, (c) =>
+            art.deadTree(c, 2, 2, x * 7 + y),
+          );
+        }
+      }
     });
     this.add.image(0, 0, 'world').setOrigin(0);
 
@@ -504,14 +518,55 @@ export class WorldScene extends Phaser.Scene {
     // --- pickups: gnomes, quest items, the mushroom (walk onto them)
     this.canvasTexture('pk-gnome', TILE, TILE, art.gnome);
     this.canvasTexture('pk-mushroom', TILE, TILE, art.mushroom);
-    for (const k of ['lantern', 'record', 'apple', 'bone', 'cheese'] as const)
+    for (const k of [
+      'lantern',
+      'record',
+      'apple',
+      'bone',
+      'cheese',
+      'fish',
+      'carrot',
+      'cupcake',
+    ] as const)
       this.canvasTexture(`pk-${k}`, TILE, TILE, (c) => art.questItem(c, k));
+    this.canvasTexture('pk-spark', 5, 5, (c) => {
+      art.px(c, 2, 0, art.PAL.white, 1, 5);
+      art.px(c, 0, 2, art.PAL.white, 5, 1);
+      art.px(c, 2, 2, art.PAL.goldLight);
+    });
+    let n = 0;
     for (const p of [...GNOMES, ...Object.values(QUEST_ITEMS), MUSHROOM, ...DECOYS]) {
       const img = this.add
         .image(p.x * TILE, p.y * TILE, `pk-${p.kind}`)
         .setOrigin(0)
         .setDepth(9 + p.y);
-      this.pickups.set(p.id, { p, img });
+      const spark = this.add
+        .image(p.x * TILE + 12, p.y * TILE + 2, 'pk-spark')
+        .setDepth(9.5 + p.y)
+        .setAlpha(0);
+      // Gentle bob and a twinkle so things to pick up stand out from the scenery.
+      if (!this.reduced) {
+        const delay = (n++ % 7) * 180;
+        this.tweens.add({
+          targets: img,
+          y: img.y - 2,
+          duration: 650,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          delay,
+        });
+        this.tweens.add({
+          targets: spark,
+          alpha: 1,
+          duration: 300,
+          yoyo: true,
+          repeat: -1,
+          repeatDelay: 1800,
+          delay: delay * 3,
+        });
+      }
+      this.pickups.set(p.id, { p, img, spark });
     }
     this.refreshPickups();
     for (const k of ['wave', 'dance', 'cheer', 'heart'] as const)
@@ -929,13 +984,14 @@ export class WorldScene extends Phaser.Scene {
 
   /** Show only pickups that are still there for this player. */
   private refreshPickups() {
-    for (const { p, img } of this.pickups.values()) {
+    for (const { p, img, spark } of this.pickups.values()) {
       let show = true;
       if (p.kind === 'gnome') show = !this.progress.gnomes.includes(p.id);
       else if (DECOYS.some((d) => d.id === p.id))
-        show = this.progress.quests.cheese === 1 && !this.snacks.has(p.id);
+        show = !this.snacks.has(p.id); // lying around from the start
       else if (p.kind !== 'mushroom') show = this.progress.quests[p.kind as QuestKind] === 1;
       img.setVisible(show);
+      spark.setVisible(show);
     }
   }
 
@@ -952,10 +1008,13 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private checkPickup() {
-    for (const { p, img } of this.pickups.values()) {
+    for (const { p, img, spark } of this.pickups.values()) {
       if (!img.visible || p.x !== this.pos.x || p.y !== this.pos.y) continue;
       if (DECOYS.some((d) => d.id === p.id)) this.snacks.add(p.id);
-      if (p.kind !== 'mushroom') img.setVisible(false);
+      if (p.kind !== 'mushroom') {
+        img.setVisible(false);
+        spark.setVisible(false);
+      }
       chip.sfx('pickup');
       this.tweens.add({ targets: this.player, y: this.player.y - 3, duration: 90, yoyo: true });
       this.hooks.onPickup?.(p);
@@ -1097,6 +1156,9 @@ export class WorldScene extends Phaser.Scene {
       ctl.action = false;
       this.talk();
     }
+    // Standing still: a slow breathing bob (one pixel, from the feet up).
+    if (!this.moving && !this.reduced)
+      this.player.setScale(1, Math.floor(time / 700) % 2 ? (art.CHAR_H - 1) / art.CHAR_H : 1);
     if (this.moving || ctl.locked || this.emoting) return;
     const typing = document.activeElement?.matches?.('input, textarea, select, [contenteditable]');
     const k = this.keys;
@@ -1120,7 +1182,12 @@ export class WorldScene extends Phaser.Scene {
     }
     this.moving = true;
     this.frame = this.frame === 1 ? 2 : 1;
-    this.player.setTexture(`hero-${this.facing}-${this.frame}`);
+    this.player.setTexture(`hero-${this.facing}-${this.frame}`).setScale(1);
+    // Four-beat walk: stride, pass (standing frame), other stride, pass.
+    const facing = this.facing;
+    this.time.delayedCall(STEP_MS / 2, () => {
+      if (this.moving && this.facing === facing) this.player.setTexture(`hero-${facing}-0`);
+    });
     this.pos = { x: nx, y: ny };
     this.player.setDepth(10 + ny);
     this.tweens.add({

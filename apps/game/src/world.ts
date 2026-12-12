@@ -1,21 +1,21 @@
 import type { SceneGameId } from '@wedding/schema/game';
 
 /**
- * The world map: a stylized, cozy take on the grounds (driveway → hill-home → barns → party tent
+ * The world map: a stylized, cozy take on the grounds (driveway → farmhouse → barns → party tent
  * → meadow paths → ceremony clearing). Hand-laid tiles; no real coordinates or imagery.
  * Legend: see TILES. One character = one 16×16 tile.
  */
 export const MAP: readonly string[] = [
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,.......................F##',
-  ',,,,,,,,==*,,,,,,,,,,,,,,,*==,,,*,,,,,..........~~~~.........F##',
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,.....TT~~~~~~~~~~...TT.F##',
-  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,CCC.....TT~~~~~~~~~~...TT.F##',
-  ',,,,,,,,===,,,,,,,,,,,,,,,,==,*,,,,CGC...TT..~~~~~~~~~~......F##',
-  ',,,,TT,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,...TT..~~~~~~~~~~......F##',
-  ',,,,TT,,,==,,,*,,,,,,,,,,,,==,,,,*,,,,..........~~~~.......TTF##',
-  ',,,,,,,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,.....................TTF##',
-  ',*,,,,,,,==,PttttPttttPttttP=,,,,,,,rrr.......TT.........TT..F##',
-  ',,,,,,,,,==,tttttttttttttttt,,,,,,,,rrr.......TT....TT...TT..F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,........YY.YY.YY.......F##',
+  ',,,,,,,,==*,,,,,,,,,,,,,,,*==,,,*,,,,,........YY.YY.YY.......F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,,,,....YY..~~~~~~~~..YY...F##',
+  ',,,,,,,,==,,,,,,,,,,,,,,,,,==,,,,,,CCC....YY~~~~~~~~~~~~YY...F##',
+  ',,,,,,,,===,,,,,,,,,,,,,,,,==,*,,,,CGC...YY~~~~~~~~~~~~~~YY..F##',
+  ',,,,TT,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,...YY~~~~~~~~~~~~~~YY..F##',
+  ',,,,TT,,,==,,,*,,,,,,,,,,,,==,,,,*,,,,.....~~~~~~kkk~~~~~....F##',
+  ',,,,,,,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,......~~~~~~k~~~~~.....F##',
+  ',*,,,,,,,==,PttttPttttPttttP=,,,,,,,rrr.......~~~~k~~~~..TT..F##',
+  ',,,,,,,,,==,tttttttttttttttt,,,,,,,,rrr.............TT...TT..F##',
   ',,,,,,,,,==,ttttttKKKKtttttt,,,,,,,,rrr..TT.........TT.......F##',
   ',,,,,,,,,===tttttttttttttttt,,,,,,,,rrr..TT.::::::::::::::::::##',
   ',,TT,,,,,===tttttttttttttttt,rrrrrrr,,......::::::::::::::::::##',
@@ -24,15 +24,15 @@ export const MAP: readonly string[] = [
   ',,,,,,,,,,==ttttddddddddtttt,rrrrrrrh:::::::::::RRRRRRRRRTT.=F##',
   ',*,,,,,,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
   ',,,,l,,,l,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
-  ',,,,,,,,*,==PtttddddddddtttP=rrrrrrr,:::::::::::RRRRRRRRD====F##',
-  ',,,,,,l,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR....F##',
-  ',,,,=====,,=ttttttttttttttttbb,,,,,,,:::::::::::RRRRRRRRR....F##',
-  ',,,==,,,==,=tttttttttttttttt=,,,,,,,,:::::::::::RRRRRRRRR.TT.F##',
-  ',,,=,,,,,=,=tttttttttttttttt==========....................TT.F##',
+  ',,,,,,,,*,==PtttddddddddtttP=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
+  ',,,,,,l,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
+  ',,,,=====,,=ttttttttttttttttbb,,,,,,,:::::::::::RRRRRRRRR...=F##',
+  ',,,==,,,==,=tttttttttttttttt=,,,,,,,,:::::::::::RRRRDRRRR...=F##',
+  ',,,=,,,,,=,=tttttttttttttttt==========..............=========F##',
   ',,,==,,,==,=PttttPttttPttttP==========...........*......*....F##',
-  ',,*,=====,,==================,,,,,,,,,.............*.oo..*...F##',
-  '*============,,,===,,*,,,,,,,,,,,,,,TT...............oo....TTF##',
-  ',============,,,===,,,,,,,,,,,,,,,,,TT............*....*...TTF##',
+  ',,*,=====,,==================,,,,,,,,,.............*oooo.*...F##',
+  '*============,,,===,,*,,,,,,,,,,,,,,TT..............oooo...TTF##',
+  ',============,,,===,,,,,,,,,,,,,,,,,TT............*.oooo...TTF##',
   ',,,,,,,,,,,,,,,===,,,,,,,,,,,,,,,,,,,TT........TT............F##',
   ',,,,,,,*,,,,,=====,,,,,,,,,,,,,,,,*,,TTTT......TT............F##',
   ',,,,,,,,,=====..=====,,,,,,,,,*,,,,,,,.TT....................F##',
@@ -65,9 +65,13 @@ export const TILES: Record<string, TileDef> = {
   t: { name: 'tent-floor', solid: false },
   d: { name: 'dance-floor', solid: false },
   '~': { name: 'water', solid: true },
+  /** The pond's wooden dock (walkable planks over the water). */
+  k: { name: 'dock', solid: false },
   T: { name: 'tree', solid: true },
-  R: { name: 'hill-home', solid: true },
-  D: { name: 'round-door', solid: true },
+  /** Old, half-bare trees around the pond. */
+  Y: { name: 'dead-tree', solid: true },
+  R: { name: 'farmhouse', solid: true },
+  D: { name: 'front-door', solid: true },
   r: { name: 'barn', solid: true },
   P: { name: 'tent-pole', solid: true },
   K: { name: 'dj-booth', solid: true },
@@ -76,7 +80,7 @@ export const TILES: Record<string, TileDef> = {
   c: { name: 'chair', solid: true },
   F: { name: 'fence', solid: true },
   S: { name: 'shed', solid: true },
-  o: { name: 'fountain', solid: true },
+  o: { name: 'pool', solid: true },
   A: { name: 'arch', solid: true },
   l: { name: 'log-bench', solid: true },
   C: { name: 'coop', solid: true },
@@ -174,7 +178,7 @@ export const NPCS: readonly Npc[] = [
     id: 'fisher',
     name: 'Old angler',
     x: 50,
-    y: 7,
+    y: 6,
     topic: 'play:fishing',
 
     kind: 'person',
@@ -221,7 +225,7 @@ export const GNOMES: readonly Pickup[] = (
   [
     [1, 1],
     [33, 1],
-    [57, 4],
+    [59, 4],
     [43, 9],
     [35, 25],
     [5, 28],
@@ -243,8 +247,8 @@ export const QUEST_ITEMS: Readonly<Record<QuestKind, Pickup>> = {
 };
 
 /**
- * Foods the cat turns his nose up at (he only eats cheese). They lie around while his quest is
- * on; picked up, they go in your bag and stay there (he refuses them, you keep them).
+ * Foods the cat turns his nose up at (he only eats cheese). They lie around from the start;
+ * picked up, they go in your bag and stay there (he refuses them, you keep them).
  */
 export const DECOYS: readonly Pickup[] = [
   { id: 'fish', kind: 'fish', x: 57, y: 1 },

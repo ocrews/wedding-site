@@ -129,12 +129,12 @@ describe.skipIf(!TEST_DATABASE_URL)('site modules, settings, songs, wall (real P
 
   it('site settings: validated, versioned, and sent to guests', async () => {
     const g = await household('Sam');
-    expect((await get('/guest/content', g.cookies)).json().site).toEqual({ theme: 'lantern' });
+    expect((await get('/guest/content', g.cookies)).json().site).toEqual({ theme: 'gazette' });
     expect(
       (await send('PUT', '/admin/site', { version: 0, settings: { theme: 'disco' } })).statusCode,
     ).toBe(400);
     const settings = {
-      theme: 'meadow',
+      theme: 'gazette',
       weddingAt: '2030-06-01T16:00:00-05:00',
       subline: 'Somewhere (Fake)',
     };

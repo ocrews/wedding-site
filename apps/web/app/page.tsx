@@ -1,8 +1,8 @@
 import { cookies } from 'next/headers';
 import { CodeEntry } from './_guest/code-entry';
 import { EasterEggs, SiteGnome } from './_eggs/easter-eggs';
-import { Hero } from './_guest/hero';
-import { TentScene } from './_guest/tent-scene';
+import { Hero, Masthead, edition } from './_guest/hero';
+import { SocietyPages } from './_guest/society';
 import { PageModule } from './_guest/modules';
 import { ReportProblem } from './_guest/report-problem';
 import { SiteNav } from './_guest/site-nav';
@@ -50,25 +50,46 @@ export default async function Home() {
 
   if (!h) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center gap-6 px-4 pt-8 pb-24 text-center">
-        <TentScene className="w-full max-w-sm" />
-        <h1 id="site-title" className="select-none font-display text-5xl tracking-tight">
-          {title}
-        </h1>
-        <div className="flex w-full flex-1 flex-col items-center justify-center pb-24">
-          <CodeEntry />
+      <div data-theme="gazette" className="min-h-dvh bg-bg font-body text-text">
+        <div className="px-2 py-3 sm:px-6 sm:py-6">
+          <main className="gz-sheet mx-auto flex min-h-[calc(100dvh-1.5rem)] max-w-xl flex-col items-center gap-5 px-4 pt-5 pb-16 text-center">
+            <Masthead edition="evening" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- static drawing */}
+            <img
+              src="/gazette/tent.svg"
+              alt="A hand-inked drawing of the striped party tent, wrapped in ivy"
+              width={390}
+              height={260}
+              className="w-full max-w-sm"
+            />
+            <h1 id="site-title" className="gz-press select-none font-display text-5xl leading-none">
+              {title}
+            </h1>
+            <div className="flex w-full flex-1 flex-col items-center justify-center pb-16">
+              <CodeEntry />
+            </div>
+            <span aria-hidden className="gz-corner" />
+          </main>
         </div>
-      </main>
+      </div>
     );
   }
 
-  const site = content?.site ?? { theme: 'lantern' };
+  const site = content?.site ?? { theme: 'gazette' };
   // If content failed to load, still show the RSVP so the page is never a dead end.
   const sections = content?.sections ?? [{ key: 'rsvp', label: 'RSVP', kind: 'widget', items: [] }];
   const today = new Date().toISOString().slice(0, 10);
 
+  const ed = edition(site.weddingAt);
+
+  // One look for every guest now: The Wedding Gazette (the old theme presets are retired).
   return (
-    <div id="top" data-theme={site.theme} className="min-h-dvh bg-bg font-body text-text">
+    <div
+      id="top"
+      data-theme="gazette"
+      data-edition={ed}
+      className="min-h-dvh bg-bg font-body text-text"
+    >
       {/* If the story fails to load, there's no gate: the page is never a dead end. */}
       {story && <StoryGate story={story} responded={h.responded} />}
       <SiteNav
@@ -76,17 +97,26 @@ export default async function Home() {
         tabs={sections.map(({ key, label }) => ({ key, label }))}
         story={!!story}
       />
-      <main className="mx-auto flex max-w-6xl flex-col gap-24 px-4 pb-24">
-        <Hero title={title} site={site} household={h} />
-        {sections.map((sec) => (
-          <PageModule key={sec.key} section={sec} household={h} today={today} />
-        ))}
-      </main>
-      <footer className="flex flex-col items-center gap-3 border-t border-line px-4 py-10 text-sm text-muted">
-        <span className="font-display text-2xl text-accent">{monogram(title)}</span>
-        <ReportProblem />
-        <SiteGnome />
-      </footer>
+      <div className="px-2 py-3 sm:px-6 sm:py-6">
+        <div className="gz-sheet mx-auto max-w-6xl">
+          <main className="flex flex-col gap-16 px-4 pb-16 sm:px-8">
+            <Hero title={title} site={site} household={h} edition={ed} />
+            {sections.map((sec) => (
+              <PageModule key={sec.key} section={sec} household={h} today={today} />
+            ))}
+          </main>
+          <SocietyPages />
+          <footer className="gz-rule mx-4 flex flex-col items-center gap-3 py-8 text-sm text-muted sm:mx-8">
+            <span className="font-masthead text-3xl text-accent">The Wedding Gazette</span>
+            <span className="gz-smallcaps text-xs">
+              Printed under canvas · {monogram(title)} · All rights reserved
+            </span>
+            <ReportProblem />
+            <SiteGnome />
+          </footer>
+          <span aria-hidden className="gz-corner" />
+        </div>
+      </div>
       <EasterEggs titleId="site-title" />
     </div>
   );

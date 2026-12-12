@@ -7,13 +7,13 @@ import type { ExtraGuest, Household, InvitedGuest, Song } from './types';
 const MAX_SONGS = 6;
 
 const field =
-  'w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-text placeholder:text-muted/60 focus:border-accent focus:outline-none';
+  'w-full rounded-[3px] border border-line bg-bg px-3 py-2 text-sm text-text placeholder:text-muted/60 focus:border-accent focus:outline-none';
 const pill = (on: boolean) =>
   `flex-1 rounded-full border-2 px-4 py-2 text-sm transition ${
     on ? 'border-accent bg-accent text-surface' : 'border-line text-muted hover:border-accent'
   }`;
 const ghost = 'text-sm text-muted underline underline-offset-4 hover:text-text';
-const card = 'rounded-2xl border border-line bg-surface p-4 text-left sm:p-5';
+const card = 'rounded-card border border-line bg-surface p-4 text-left sm:p-5';
 
 function newKey() {
   return crypto.randomUUID();
@@ -56,7 +56,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (unanswered) {
-      setError('Please choose yes or no for everyone.');
+      setError('Kindly answer yes or no for each guest.');
       return;
     }
     setBusy(true);
@@ -100,7 +100,11 @@ export function RsvpForm({ initial }: { initial: Household }) {
         const latest = await fetch('/api/guest/me', { cache: 'no-store' });
         if (latest.ok) reset((await latest.json()) as Household);
       }
-      setError(body.message ?? body.issues?.[0]?.message ?? 'That didn’t save. Please try again.');
+      setError(
+        body.message ??
+          body.issues?.[0]?.message ??
+          'Your reply didn’t go through. Please try again.',
+      );
     } catch {
       setError(
         'Can’t reach the site right now. Your answers are still here; try again in a minute.',
@@ -121,9 +125,11 @@ export function RsvpForm({ initial }: { initial: Household }) {
       <section className="flex w-full flex-col gap-4">
         <div className={card}>
           <h2 className="font-display text-2xl">
-            {coming > 0 ? 'See you under the tent!' : 'We’ll miss you!'}
+            {coming > 0 ? 'We’ll see you under the canvas!' : 'You’ll be dearly missed!'}
           </h2>
-          <p className="mt-1 text-sm text-muted">Your RSVP is saved. You can change it any time.</p>
+          <p className="mt-1 text-sm text-muted">
+            Your reply is on file. You may amend it at any time.
+          </p>
           <ul className="mt-4 flex flex-col gap-1 text-sm">
             {h.invited.map((g) => (
               <li key={g.id}>
@@ -148,7 +154,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
             className="rounded-full border-2 border-accent px-6 py-2"
             onClick={() => setEditing(true)}
           >
-            Change answers
+            Amend your reply
           </button>
           <button className={ghost} onClick={signOut}>
             Not you? Sign out
@@ -160,7 +166,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
 
   return (
     <form onSubmit={submit} className="flex w-full flex-col gap-5" noValidate>
-      <Section title="Who’s coming?">
+      <Section title="Who will attend?">
         {invited.map((g, i) => (
           <div
             key={g.id}
@@ -169,7 +175,11 @@ export function RsvpForm({ initial }: { initial: Household }) {
             <div className="flex items-center justify-between gap-3">
               <span className="font-display text-lg">{g.firstName}</span>
             </div>
-            <div className="flex gap-2" role="radiogroup" aria-label={`Is ${g.firstName} coming?`}>
+            <div
+              className="flex gap-2"
+              role="radiogroup"
+              aria-label={`Will ${g.firstName} attend?`}
+            >
               <button
                 type="button"
                 role="radio"
@@ -177,7 +187,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
                 className={pill(g.attending === true)}
                 onClick={() => setGuest(i, { attending: true })}
               >
-                Joyfully yes
+                Joyfully accepts
               </button>
               <button
                 type="button"
@@ -186,7 +196,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
                 className={pill(g.attending === false)}
                 onClick={() => setGuest(i, { attending: false })}
               >
-                Sadly no
+                Regretfully declines
               </button>
             </div>
             {g.attending && (
@@ -196,7 +206,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
                   type="email"
                   inputMode="email"
                   autoComplete="email"
-                  placeholder="Email for updates (optional)"
+                  placeholder="Email for dispatches (optional)"
                   value={g.email ?? ''}
                   onChange={(e) => setGuest(i, { email: e.target.value })}
                 />
@@ -215,7 +225,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
 
       {h.maxExtraGuests > 0 && (
         <Section
-          title="Bringing anyone?"
+          title="Bringing a companion?"
           hint={`You can add up to ${h.maxExtraGuests} more ${h.maxExtraGuests === 1 ? 'person' : 'people'}.`}
         >
           {extras.map((x, i) => (
@@ -277,15 +287,15 @@ export function RsvpForm({ initial }: { initial: Household }) {
                 setKey(newKey());
               }}
             >
-              + Add a guest
+              + Add a companion
             </button>
           )}
         </Section>
       )}
 
       <Section
-        title="Request a song"
-        hint="Something for the DJ to play, or one you want to sing at karaoke."
+        title="Request a tune"
+        hint="Something for the DJ to spin, or a number you’d like to sing at karaoke."
       >
         {songs.map((s, i) => (
           <div
@@ -298,7 +308,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
                 className={pill(s.kind === 'dj')}
                 onClick={() => setSong(i, { kind: 'dj' })}
               >
-                DJ, play this
+                DJ, spin this
               </button>
               <button
                 type="button"
@@ -360,7 +370,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
               setKey(newKey());
             }}
           >
-            + Add a song
+            + Add a tune
           </button>
         )}
       </Section>
@@ -374,7 +384,7 @@ export function RsvpForm({ initial }: { initial: Household }) {
           disabled={busy}
           className="w-full max-w-xs rounded-full border-2 border-accent bg-accent px-8 py-3 font-display text-lg text-surface transition hover:brightness-110 disabled:opacity-50"
         >
-          {busy ? 'Saving…' : h.responded ? 'Save changes' : 'Send RSVP'}
+          {busy ? 'Saving…' : h.responded ? 'Save amendments' : 'Post your reply'}
         </button>
         {h.responded && (
           <button

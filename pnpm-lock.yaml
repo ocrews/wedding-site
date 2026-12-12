@@ -130,10 +130,22 @@ importers:
       '@fontsource-variable/unbounded':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/abril-fatface':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/cormorant-garamond':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/old-standard-tt':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/press-start-2p':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/special-elite':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/unifrakturmaguntia':
         specifier: ^5.3.1
         version: 5.3.1
       '@wedding/game':
@@ -843,11 +855,23 @@ packages:
   '@fontsource-variable/unbounded@5.3.1':
     resolution: {integrity: sha512-05+bMKGnxFdMNZwlXijz5sETGkd5/pWTGkNPS9FVLzzFmFA/88J8wMBt+vQTT7Ta6dcnXwm7m0h1cWeSVN0/Pw==}
 
+  '@fontsource/abril-fatface@5.3.1':
+    resolution: {integrity: sha512-YpdrHgEDl2vhUW5hfylpkHvqzAAchMdVEIp8vUm4OGMsSW+CoIM8Mkv9W09O2WkSTPleJ8VxDYlCnjyC6V3Faw==}
+
   '@fontsource/cormorant-garamond@5.3.1':
     resolution: {integrity: sha512-p4s1hwOL1LRi3yttsa53gytDm1PwcBI7ImJ5K/IRtLOxajZCCaQKLsNPE6VBs4e2YL3WkB6vEMon5ocHqPeO6w==}
 
+  '@fontsource/old-standard-tt@5.3.1':
+    resolution: {integrity: sha512-8Yo61jl479XLeEOxOMBDKff0v3hw8LcrXwt5NQ9pXcCZmpwv5/cd4sz92s5q5izAjOclJNJ+cxsMGkd0wJLTYQ==}
+
   '@fontsource/press-start-2p@5.3.1':
     resolution: {integrity: sha512-dyMnUtvCuQsIDrPk77UkTeqzw2YO+7wsmOJcxaGlf3s1WQ6WDXqVO3SBpkBfZZLvUtegLAKkbRoMyUZK7g+OSA==}
+
+  '@fontsource/special-elite@5.3.1':
+    resolution: {integrity: sha512-FhXVJhNc+h6NCekbrLItM74x7maX1qg0PxCYVjJ9E20a5O6qqXJcH9BMvzoZlt3Cha9+y0Yio7rTsGerK5eTQA==}
+
+  '@fontsource/unifrakturmaguntia@5.3.1':
+    resolution: {integrity: sha512-EK2iSIrctlZOUze9u7kiFenXdcY2tPsTfFbcDBm0LbSkbi0Uas7qcZELDxffNfVZjEm2f9JmVwV8rIVNW1gnrw==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3278,9 +3302,17 @@ snapshots:
 
   '@fontsource-variable/unbounded@5.3.1': {}
 
+  '@fontsource/abril-fatface@5.3.1': {}
+
   '@fontsource/cormorant-garamond@5.3.1': {}
 
+  '@fontsource/old-standard-tt@5.3.1': {}
+
   '@fontsource/press-start-2p@5.3.1': {}
+
+  '@fontsource/special-elite@5.3.1': {}
+
+  '@fontsource/unifrakturmaguntia@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

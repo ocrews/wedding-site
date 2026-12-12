@@ -50,15 +50,15 @@ export function Songs() {
     }
   };
 
-  if (error) return <p className="text-center text-muted">The request list didn’t load.</p>;
-  if (!view) return <p className="text-center text-muted">Loading requests…</p>;
+  if (error) return <p className="text-center text-muted">The request list failed to arrive.</p>;
+  if (!view) return <p className="text-center text-muted">Fetching the requests…</p>;
 
   return (
     <div className="grid gap-6 md:grid-cols-[1.5fr_1fr]">
       <div className={card}>
-        <h3 className="font-display text-2xl">Up next</h3>
+        <h3 className="font-display text-2xl">Coming up on the bandstand</h3>
         {view.songs.length === 0 ? (
-          <p className="mt-2 text-muted">No requests yet. Be the first!</p>
+          <p className="mt-2 text-muted">No requests yet. Be the first to ring in!</p>
         ) : (
           <ol className="mt-3 flex flex-col divide-y divide-line">
             {view.songs.map((s, n) => (
@@ -107,17 +107,17 @@ export function Songs() {
               ))}
             </ul>
             <p className="text-xs text-muted">
-              Waiting for the couple’s OK before others see them.
+              Awaiting the couple’s approval before others see them.
             </p>
           </>
         ) : (
-          <p className="text-sm text-muted">Add songs with your RSVP; they show up here.</p>
+          <p className="text-sm text-muted">Add tunes with your reply; they’ll appear here.</p>
         )}
         <a
           href="#rsvp"
           className="mt-auto self-start rounded-full bg-accent px-4 py-2 text-sm font-bold text-on-accent"
         >
-          Add a request
+          Ring in a request
         </a>
       </div>
     </div>

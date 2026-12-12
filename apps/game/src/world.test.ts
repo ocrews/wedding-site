@@ -170,4 +170,11 @@ describe('world map', () => {
       ).toHaveLength(1);
     }
   });
+
+  it('every pickup kind has art in the scene (no missing-texture boxes)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const scene = readFileSync(new URL('./scene.ts', import.meta.url), 'utf8');
+    for (const k of new Set(PICKUPS.map((p) => p.kind)))
+      expect(scene.includes(`'${k}'`), `no texture for ${k}`).toBe(true);
+  });
 });
