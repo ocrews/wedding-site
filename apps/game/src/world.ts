@@ -1,7 +1,7 @@
 import type { SceneGameId } from '@wedding/schema/game';
 
 /**
- * The world map: a stylized, cozy take on the grounds (driveway → hill-home → barns → party tent
+ * The world map: a stylized, cozy take on the grounds (driveway → farmhouse → barns → party tent
  * → meadow paths → ceremony clearing). Hand-laid tiles; no real coordinates or imagery.
  * Legend: see TILES. One character = one 16×16 tile.
  */
@@ -24,15 +24,15 @@ export const MAP: readonly string[] = [
   ',,,,,,,,,,==ttttddddddddtttt,rrrrrrrh:::::::::::RRRRRRRRRTT.=F##',
   ',*,,,,,,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
   ',,,,l,,,l,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
-  ',,,,,,,,*,==PtttddddddddtttP=rrrrrrr,:::::::::::RRRRRRRRD====F##',
-  ',,,,,,l,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR....F##',
-  ',,,,=====,,=ttttttttttttttttbb,,,,,,,:::::::::::RRRRRRRRR....F##',
-  ',,,==,,,==,=tttttttttttttttt=,,,,,,,,:::::::::::RRRRRRRRR.TT.F##',
-  ',,,=,,,,,=,=tttttttttttttttt==========....................TT.F##',
+  ',,,,,,,,*,==PtttddddddddtttP=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
+  ',,,,,,l,,,==ttttddddddddtttt=rrrrrrr,:::::::::::RRRRRRRRR...=F##',
+  ',,,,=====,,=ttttttttttttttttbb,,,,,,,:::::::::::RRRRRRRRR...=F##',
+  ',,,==,,,==,=tttttttttttttttt=,,,,,,,,:::::::::::RRRRDRRRR...=F##',
+  ',,,=,,,,,=,=tttttttttttttttt==========..............=========F##',
   ',,,==,,,==,=PttttPttttPttttP==========...........*......*....F##',
-  ',,*,=====,,==================,,,,,,,,,.............*.oo..*...F##',
-  '*============,,,===,,*,,,,,,,,,,,,,,TT...............oo....TTF##',
-  ',============,,,===,,,,,,,,,,,,,,,,,TT............*....*...TTF##',
+  ',,*,=====,,==================,,,,,,,,,.............*oooo.*...F##',
+  '*============,,,===,,*,,,,,,,,,,,,,,TT..............oooo...TTF##',
+  ',============,,,===,,,,,,,,,,,,,,,,,TT............*.oooo...TTF##',
   ',,,,,,,,,,,,,,,===,,,,,,,,,,,,,,,,,,,TT........TT............F##',
   ',,,,,,,*,,,,,=====,,,,,,,,,,,,,,,,*,,TTTT......TT............F##',
   ',,,,,,,,,=====..=====,,,,,,,,,*,,,,,,,.TT....................F##',
@@ -66,8 +66,8 @@ export const TILES: Record<string, TileDef> = {
   d: { name: 'dance-floor', solid: false },
   '~': { name: 'water', solid: true },
   T: { name: 'tree', solid: true },
-  R: { name: 'hill-home', solid: true },
-  D: { name: 'round-door', solid: true },
+  R: { name: 'farmhouse', solid: true },
+  D: { name: 'front-door', solid: true },
   r: { name: 'barn', solid: true },
   P: { name: 'tent-pole', solid: true },
   K: { name: 'dj-booth', solid: true },
@@ -76,7 +76,7 @@ export const TILES: Record<string, TileDef> = {
   c: { name: 'chair', solid: true },
   F: { name: 'fence', solid: true },
   S: { name: 'shed', solid: true },
-  o: { name: 'fountain', solid: true },
+  o: { name: 'pool', solid: true },
   A: { name: 'arch', solid: true },
   l: { name: 'log-bench', solid: true },
   C: { name: 'coop', solid: true },
