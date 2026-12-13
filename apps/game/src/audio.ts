@@ -79,6 +79,32 @@ export class Chip {
   private readonly stepS: number;
   constructor(private readonly tune: Tune = PARTY) {
     this.stepS = 60 / tune.bpm / 4;
+    // Leaving the tab or app: phones throttle timers in the background, which made the music
+    // stutter on. So it pauses while hidden and picks up again on return (if it was on).
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibility);
+      window.addEventListener('pagehide', this.onVisibility);
+    }
+  }
+
+  private readonly onVisibility = () => {
+    if (document.hidden) {
+      this.stopMusic();
+      void this.ctx?.suspend();
+    } else if (this.on) {
+      void this.ctx?.resume();
+      this.startMusic();
+    }
+  };
+
+  /** Stop listening (when the owner goes away). */
+  dispose() {
+    this.setEnabled(false);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      window.removeEventListener('pagehide', this.onVisibility);
+    }
+    void this.ctx?.close();
   }
 
   private ctx: AudioContext | null = null;
@@ -161,7 +187,7 @@ export class Chip {
   }
 
   private startMusic() {
-    if (!this.ctx || this.timer) return;
+    if (!this.ctx || this.timer || (typeof document !== 'undefined' && document.hidden)) return;
     this.nextAt = this.ctx.currentTime + 0.05;
     // Schedule a little ahead on a coarse timer (smooth even if the tab is busy).
     this.timer = setInterval(() => {

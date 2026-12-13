@@ -54,7 +54,7 @@ export function Wall() {
         href="/play"
         className="self-center rounded-full border border-accent px-5 py-2.5 text-sm transition hover:bg-accent hover:text-on-accent"
       >
-        Post a note in the game ▶
+        Post a note in the game
       </Link>
     </div>
   );

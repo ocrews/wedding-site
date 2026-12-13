@@ -123,13 +123,22 @@ body {
     0 18px 40px rgba(0, 0, 0, 0.65),
     0 4px 10px rgba(0, 0, 0, 0.5);
 }
-/* Darker, handled edges. */
+/* Darker, handled edges, a little yellowed, with faint age spots (foxing). */
 .gz-sheet::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 0 60px rgba(0, 0, 0, 0.45),
+    inset 0 0 14px rgba(120, 95, 40, 0.3);
+  background:
+    radial-gradient(circle at 12% 6%, rgba(150, 120, 60, 0.05) 0 6px, transparent 8px),
+    radial-gradient(circle at 81% 14%, rgba(150, 120, 60, 0.04) 0 10px, transparent 13px),
+    radial-gradient(circle at 23% 37%, rgba(150, 120, 60, 0.04) 0 8px, transparent 10px),
+    radial-gradient(circle at 88% 52%, rgba(150, 120, 60, 0.04) 0 5px, transparent 7px),
+    radial-gradient(circle at 41% 71%, rgba(150, 120, 60, 0.05) 0 9px, transparent 12px),
+    radial-gradient(circle at 67% 89%, rgba(150, 120, 60, 0.035) 0 6px, transparent 8px);
 }
 /* The fold: a faint crease across the sheet, light on one side, shadow on the other. */
 .gz-sheet::after {
@@ -196,12 +205,132 @@ body {
     3px 4px 0 rgba(0, 0, 0, 0.55),
     5px 9px 18px rgba(0, 0, 0, 0.45);
 }
+/* Old gummed paper tape: yellowed, half see-through, torn at both ends. */
 .gz-tape {
   position: absolute;
-  width: 58px;
-  height: 18px;
-  background: rgba(233, 216, 160, 0.35);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  z-index: 2;
+  width: 76px;
+  height: 22px;
+  background: linear-gradient(180deg, rgba(214, 186, 120, 0.62), rgba(190, 160, 95, 0.55));
+  clip-path: polygon(
+    0 8%,
+    5% 0,
+    10% 12%,
+    14% 2%,
+    90% 0,
+    94% 14%,
+    100% 4%,
+    97% 50%,
+    100% 92%,
+    94% 100%,
+    89% 86%,
+    84% 100%,
+    8% 100%,
+    4% 88%,
+    0 96%,
+    3% 50%
+  );
+  box-shadow: inset 0 0 6px rgba(120, 90, 30, 0.5);
+}
+.gz-tape::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 240, 200, 0.12),
+    transparent 30% 70%,
+    rgba(255, 240, 200, 0.1)
+  );
+}
+/* A clipping cut out by hand: ragged edges and a faint crease. Wrap it in .gz-cutout for the
+   shadow (clip-path would cut a box-shadow off). */
+.gz-cutout {
+  position: relative;
+  filter: drop-shadow(3px 5px 4px rgba(0, 0, 0, 0.7));
+}
+.gz-torn {
+  position: relative;
+  clip-path: polygon(
+    0 3%,
+    4% 0,
+    11% 2%,
+    19% 0,
+    27% 1.5%,
+    35% 0,
+    44% 2%,
+    52% 0.5%,
+    61% 2%,
+    70% 0,
+    79% 1.8%,
+    88% 0,
+    96% 2%,
+    100% 0.5%,
+    99% 22%,
+    100% 46%,
+    98.6% 70%,
+    100% 97%,
+    93% 100%,
+    84% 98.4%,
+    73% 100%,
+    62% 98%,
+    51% 100%,
+    40% 98.2%,
+    29% 100%,
+    18% 98.5%,
+    8% 100%,
+    0 98%,
+    1.2% 74%,
+    0 50%,
+    1% 26%
+  );
+  box-shadow: inset 0 0 0 1px var(--wd-color-border);
+}
+.gz-torn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.035) 48%,
+    rgba(0, 0, 0, 0.18) 52%,
+    transparent 60%
+  );
+}
+/* Printer's ornaments: a centred fleuron between rules, and a big first letter. */
+.gz-fleuron {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--wd-color-accent);
+}
+.gz-fleuron::before,
+.gz-fleuron::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--wd-color-border));
+}
+.gz-fleuron::after {
+  transform: scaleX(-1);
+}
+.gz-drop::first-letter {
+  float: left;
+  margin: 0.35rem 0.5rem 0 0;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid var(--wd-color-border);
+  outline: 1px solid var(--wd-color-border);
+  outline-offset: 2px;
+  font-family: var(--wd-font-display);
+  font-size: 3.9rem;
+  line-height: 0.82;
+  color: var(--wd-color-accent);
+}
+/* Uneven press ink on the big type (the filter lives in <InkFilter/>). */
+.gz-ink {
+  filter: url(#gz-ink);
 }
 /* Stamped buttons: gold plates with an offset shadow; outlined ones get the same depth. */
 [data-theme='gazette'] a.rounded-full,
@@ -247,25 +376,85 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
     1px 1px 0 #000;
 }
-/* Pictures printed in halftone dots; full colour once opened. */
-.gz-halftone {
+/* Old photographs: a faded warm tint and a soft dark edge; full colour once opened. */
+.gz-aged {
   position: relative;
   display: block;
   overflow: hidden;
 }
-.gz-halftone img,
-.gz-halftone svg {
-  filter: grayscale(1) contrast(1.25) brightness(0.95) sepia(0.35);
+.gz-aged img,
+.gz-aged svg {
+  filter: sepia(0.55) saturate(0.7) contrast(0.92) brightness(0.97);
 }
-.gz-halftone::after {
+.gz-aged::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(rgba(10, 15, 12, 0.85) 30%, transparent 34%);
-  background-size: 4px 4px;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(60, 40, 10, 0.35) 100%);
   mix-blend-mode: multiply;
-  opacity: 0.55;
+}
+/* A handled print: crumpled texture, two soft creases and one corner curling up. */
+.gz-print {
+  position: relative;
+}
+.gz-print::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      62deg,
+      transparent 47%,
+      rgba(0, 0, 0, 0.13) 49.5%,
+      rgba(255, 255, 255, 0.22) 50.5%,
+      transparent 53%
+    ),
+    linear-gradient(
+      -28deg,
+      transparent 58%,
+      rgba(0, 0, 0, 0.1) 60%,
+      rgba(255, 255, 255, 0.18) 61%,
+      transparent 63%
+    ),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='w'><feTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='3' seed='9'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.4 1.05'/></filter><rect width='100%' height='100%' filter='url(%23w)'/></svg>");
+  background-size:
+    auto,
+    auto,
+    120px 120px;
+  mix-blend-mode: multiply;
+  opacity: 0.28;
+}
+.gz-print::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 22%;
+  height: 22%;
+  pointer-events: none;
+  background: linear-gradient(135deg, transparent 49%, #efe6cf 50%, #d6c9a6 70%, #b9aa84 100%);
+  box-shadow: -2px -2px 4px rgba(0, 0, 0, 0.35);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+/* Black paper photo corners holding a print in an album. */
+.gz-mount {
+  position: relative;
+}
+.gz-pc {
+  position: absolute;
+  z-index: 2;
+  width: 17px;
+  height: 17px;
+  background: #16110b;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  pointer-events: none;
+}
+.gz-aged .gz-pc {
+  z-index: 3;
 }
 /* The reply coupon: a dashed cut line with scissors. */
 .gz-coupon {
@@ -274,14 +463,17 @@ body {
   padding: 1.25rem;
 }
 .gz-coupon::before {
-  content: '✂';
+  /* Engraved scissors on the cut line (an emoji would break the period look). */
+  content: '';
   position: absolute;
-  top: -0.85rem;
-  left: 1rem;
-  padding: 0 0.35rem;
-  background: var(--wd-color-paper);
-  color: var(--wd-color-text-muted);
-  font-size: 1.1rem;
+  top: -0.8rem;
+  left: 0.9rem;
+  width: 2.1rem;
+  height: 1.5rem;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 30'><g fill='none' stroke='%23e3c983' stroke-width='2' stroke-linecap='round'><circle cx='8' cy='22' r='5.5'/><circle cx='8' cy='8' r='5.5'/><path d='M12.5 11 L38 24 M12.5 19 L38 6'/></g><circle cx='20' cy='15' r='1.5' fill='%23e3c983'/></svg>")
+      center / contain no-repeat,
+    linear-gradient(transparent 42%, var(--wd-color-paper) 42% 58%, transparent 58%);
 }
 /* Edison bulbs on the festoon (photos/clothesline.tsx). */
 .gz-bulb {

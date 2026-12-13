@@ -25,6 +25,7 @@
     "@wedding/game": "workspace:*",
     "@wedding/schema": "workspace:*",
     "@wedding/ui": "workspace:*",
+    "heic-to": "1.6.7",
     "next": "16.4.5",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

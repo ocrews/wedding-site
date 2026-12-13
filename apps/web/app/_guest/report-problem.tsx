@@ -17,10 +17,13 @@ export function ReportProblem({
   defaultCategory = 'site',
   extraContext,
   className = '',
+  plate = false,
 }: {
   defaultCategory?: (typeof CATEGORIES)[number]['value'];
   extraContext?: () => Record<string, unknown>;
   className?: string;
+  /** The game's framed-plate style (matches its other top-bar buttons). */
+  plate?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<string>(defaultCategory);
@@ -58,7 +61,11 @@ export function ReportProblem({
     <>
       <button
         type="button"
-        className={`rounded-full bg-surface/90 px-4 py-2 text-sm text-muted hover:text-text ${className}`}
+        className={`${
+          plate
+            ? 'border-[1.5px] border-accent bg-[#132017]/95 px-3.5 py-2 [font-family:Old_Standard_TT,Georgia,serif] text-xs font-bold uppercase tracking-[0.12em] text-text shadow-[2px_3px_0_rgba(0,0,0,.5)] outline outline-1 -outline-offset-[5px] outline-accent/50'
+            : 'rounded-full bg-surface/90 px-4 py-2 text-sm text-muted hover:text-text'
+        } ${className}`}
         onClick={() => {
           setOpen(true);
           setState('idle');

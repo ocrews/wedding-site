@@ -81,7 +81,9 @@ export function PageModule({
       id={section.key}
       className={`gz-rule flex w-full min-w-0 scroll-mt-16 flex-col gap-4 pt-4 ${className}`}
     >
-      <h2 className="gz-press text-left font-display text-3xl leading-tight">{section.label}</h2>
+      <h2 className="gz-ink gz-press text-left font-display text-3xl leading-tight">
+        {section.label}
+      </h2>
       <div className="w-full">{body}</div>
     </section>
   );
@@ -122,7 +124,7 @@ function GameCard() {
         reply to the DJ in person. Entirely optional, thoroughly diverting.
       </span>
       <span className="gz-stamp flex min-h-12 items-center justify-center px-6 text-sm font-bold">
-        Enter the game ▶
+        Enter the game
       </span>
     </Link>
   );

@@ -3,6 +3,9 @@ import { CodeEntry } from './_guest/code-entry';
 import { EasterEggs, SiteGnome } from './_eggs/easter-eggs';
 import { Hero, Masthead, edition } from './_guest/hero';
 import { SocietyPages } from './_guest/society';
+import { Fleuron, InkFilter } from './_guest/ornaments';
+import { WelcomeReel } from './_guest/welcome-reel';
+import { CoupleName } from './_guest/photos/couple-name';
 import { columnSpan, PageModule } from './_guest/modules';
 import { ReportProblem } from './_guest/report-problem';
 import { SiteNav } from './_guest/site-nav';
@@ -99,6 +102,7 @@ export default async function Home() {
     >
       {/* If the story fails to load, there's no gate: the page is never a dead end. */}
       {story && <StoryGate story={story} responded={h.responded} />}
+      <CoupleName title={title} />
       <SiteNav tabs={sections.map(({ key, label }) => ({ key, label }))} story={!!story} />
       <div className="px-2 py-3 sm:px-6 sm:py-6">
         <div className="gz-sheet mx-auto max-w-6xl">
@@ -116,6 +120,15 @@ export default async function Home() {
                 </>
               }
             />
+            {story && (
+              <>
+                <Fleuron />
+                <div className="mx-auto w-full max-w-xl">
+                  <WelcomeReel line="Dear friends, we are so very glad you came. Pull up a chair, have a look about, and we shall see you under the canvas." />
+                </div>
+              </>
+            )}
+            <Fleuron />
             <div className="grid gap-x-10 gap-y-12 lg:grid-flow-row-dense lg:grid-cols-3">
               {rest.map((sec) => (
                 <PageModule
@@ -130,10 +143,6 @@ export default async function Home() {
             </div>
           </main>
           <footer className="gz-rule mx-4 flex flex-col items-center gap-2 py-6 text-center text-xs italic text-muted sm:mx-8">
-            <span>
-              Late edition: on the wedding weekend the front page reprints itself to announce
-              tonight.
-            </span>
             <span>Printed with love under canvas · {monogram(title)}</span>
             <span className="not-italic">
               Intro film: 3D models by ItsKrish7, fisherfx.pro, sedayuzlu and adiko1889 (
@@ -154,6 +163,7 @@ export default async function Home() {
         </div>
       </div>
       <EasterEggs titleId="site-title" />
+      <InkFilter />
     </div>
   );
 }

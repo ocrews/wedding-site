@@ -1,5 +1,6 @@
 'use client';
 
+import { Glyph } from '../ornaments';
 import { FIRESIDE, Chip } from '@wedding/game/audio';
 import { type Story, transcriptCues } from '@wedding/schema/story';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -174,6 +175,8 @@ export function StoryPlayer({
   const [cue, setCue] = useState('');
   const [videoLength, setVideoLength] = useState(120);
   const [videoShown, setVideoShown] = useState(false);
+  /** The couple's video's own shape (landscape or portrait), learned when it loads. */
+  const [ratio, setRatio] = useState(16 / 9);
   const elapsedRef = useRef(0);
   const chip = useRef<Chip | null>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -323,7 +326,7 @@ export function StoryPlayer({
   if (asText) {
     body = (
       <div className="mx-auto max-w-prose space-y-4 overflow-y-auto rounded-card bg-surface p-6 text-left">
-        <h2 className="font-display text-3xl">Our story</h2>
+        <h2 className="font-display text-3xl">{story.film ? 'A Word of Welcome' : 'Our story'}</h2>
         {story.mode === 'video' && story.fullVideo ? (
           <>
             <p>{story.introLine}</p>
@@ -354,7 +357,10 @@ export function StoryPlayer({
     );
   } else if (step.kind === 'seat' || step.kind === 'film') {
     body = (
-      <figure className="relative mx-auto w-full max-w-5xl overflow-hidden bg-black shadow-2xl">
+      <figure
+        className="relative mx-auto max-w-5xl overflow-hidden bg-black shadow-2xl"
+        style={{ width: 'min(100%, calc(68dvh * 16 / 9))' }}
+      >
         <video
           ref={video}
           key="film"
@@ -364,12 +370,15 @@ export function StoryPlayer({
           muted={!sound}
           onEnded={next}
           aria-label="A silent-era picture palace: the projectionist cranks, the curtains part"
-          className="block aspect-video w-full bg-black object-contain"
+          className={`block aspect-video w-full bg-black object-contain ${
+            step.kind === 'seat' ? 'absolute inset-0 opacity-0' : ''
+          }`}
         />
+        {/* The seat card sits in the flow (phones are too short for it over a 16:9 frame); the
+            film loads underneath, hidden, so the tap can start it. */}
         {step.kind === 'seat' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black p-3">
+          <div className="relative flex items-center justify-center bg-black p-3">
             <SilentCard>
-              <p className="text-sm italic tracking-[0.12em] sm:text-lg">— The Picture Palace —</p>
               <p className="my-3 text-2xl font-bold uppercase tracking-[0.06em] sm:my-5 sm:text-5xl">
                 Kindly take your seat
               </p>
@@ -379,7 +388,10 @@ export function StoryPlayer({
                 onClick={() => takeSeat(true)}
                 className="silent-stamp mt-2 rounded px-6 py-3 text-base font-bold uppercase tracking-[0.14em] sm:text-lg"
               >
-                ▶ Begin the picture
+                <span className="inline-flex items-center gap-2">
+                  <Glyph name="play" className="size-[0.9em]" />
+                  Begin the picture
+                </span>
               </button>
               <button
                 type="button"
@@ -426,7 +438,10 @@ export function StoryPlayer({
   } else if (step.kind === 'video' && story.film) {
     // After the film: the couple's video fades up from black, no book frame.
     body = (
-      <figure className="mx-auto w-full max-w-5xl bg-black shadow-2xl">
+      <figure
+        className="mx-auto max-w-5xl bg-black shadow-2xl"
+        style={{ width: `min(100%, calc(68dvh * ${ratio}))` }}
+      >
         <video
           ref={video}
           key="full"
@@ -438,15 +453,16 @@ export function StoryPlayer({
           onEnded={next}
           onPlaying={() => setVideoShown(true)}
           onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setVideoLength(d);
+            const v = e.currentTarget;
+            if (Number.isFinite(v.duration) && v.duration > 0) setVideoLength(v.duration);
+            if (v.videoWidth && v.videoHeight) setRatio(v.videoWidth / v.videoHeight);
           }}
           onTimeUpdate={(e) => {
             const t = e.currentTarget.currentTime;
             setCue(cues.find((c) => t >= c.start && t < c.end)?.text ?? ' ');
           }}
-          style={{ opacity: videoShown || reduced ? 1 : 0 }}
-          className="block aspect-video w-full bg-black object-contain transition-opacity duration-[1500ms] ease-in"
+          style={{ opacity: videoShown || reduced ? 1 : 0, aspectRatio: ratio }}
+          className="block w-full bg-black object-contain transition-opacity duration-[1500ms] ease-in"
         />
         <figcaption
           aria-live="polite"
@@ -458,7 +474,10 @@ export function StoryPlayer({
     );
   } else if (step.kind === 'video') {
     body = (
-      <figure className="mx-auto w-full max-w-4xl rounded-card bg-[#7a2e2e] p-2 shadow-2xl sm:p-3">
+      <figure
+        className="mx-auto max-w-4xl rounded-card bg-[#7a2e2e] p-2 shadow-2xl sm:p-3"
+        style={{ width: `min(100%, calc(62dvh * ${ratio}))` }}
+      >
         <div className="relative overflow-hidden rounded bg-[#f3ead8] p-2 sm:p-3">
           <span
             aria-hidden
@@ -474,14 +493,16 @@ export function StoryPlayer({
             preload="auto"
             onEnded={next}
             onLoadedMetadata={(e) => {
-              const d = e.currentTarget.duration;
-              if (Number.isFinite(d) && d > 0) setVideoLength(d);
+              const v = e.currentTarget;
+              if (Number.isFinite(v.duration) && v.duration > 0) setVideoLength(v.duration);
+              if (v.videoWidth && v.videoHeight) setRatio(v.videoWidth / v.videoHeight);
             }}
             onTimeUpdate={(e) => {
               const t = e.currentTarget.currentTime;
               setCue(cues.find((c) => t >= c.start && t < c.end)?.text ?? ' ');
             }}
-            className="block aspect-video w-full rounded-sm bg-black object-contain"
+            style={{ aspectRatio: ratio }}
+            className="block w-full rounded-sm bg-black object-contain"
           />
         </div>
         <figcaption
@@ -571,7 +592,7 @@ export function StoryPlayer({
       ref={dialog}
       role="dialog"
       aria-modal="true"
-      aria-label="Our story"
+      aria-label={story.film ? 'A Word of Welcome' : 'Our story'}
       onKeyDown={onKey}
       className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#0b0806] text-[#f5eedb]"
       style={{
@@ -581,7 +602,9 @@ export function StoryPlayer({
       }}
     >
       <div className="flex items-center gap-2 px-4 py-3">
-        <span className="font-display text-xl text-[#c9a56b]">Our story</span>
+        <span className="font-display text-xl text-[#c9a56b]">
+          {story.film ? 'A Word of Welcome' : 'Our story'}
+        </span>
         <span className="flex-1" />
         <button
           type="button"
@@ -596,7 +619,7 @@ export function StoryPlayer({
             onClick={() => onClose(null)}
             className="rounded-full border border-[#c9a56b]/60 px-3 py-2 text-sm hover:bg-white/10"
           >
-            Close ✕
+            Close
           </button>
         )}
       </div>
@@ -610,7 +633,10 @@ export function StoryPlayer({
             onClick={toggleSound}
             className="mx-auto rounded-full bg-[#e0b04a] px-6 py-3 text-lg font-bold text-[#1a1210] shadow-lg hover:brightness-110"
           >
-            🔊 Sound on
+            <span className="inline-flex items-center gap-2">
+              <Glyph name="sound" className="size-[1.1em]" />
+              Sound on
+            </span>
           </button>
         )}
       </div>
@@ -624,7 +650,10 @@ export function StoryPlayer({
               aria-pressed={paused}
               className="rounded-full border border-[#c9a56b]/60 px-4 py-2 text-sm hover:bg-white/10"
             >
-              {paused ? '▶ Play' : '❚❚ Pause'}
+              <span className="inline-flex items-center gap-1.5">
+                <Glyph name={paused ? 'play' : 'pause'} className="size-[0.85em]" />
+                {paused ? 'Play' : 'Pause'}
+              </span>
             </button>
           )}
           <ol
@@ -645,7 +674,10 @@ export function StoryPlayer({
               aria-pressed
               className="rounded-full border border-[#c9a56b]/60 px-4 py-2 text-sm hover:bg-white/10"
             >
-              🔇 Sound off
+              <span className="inline-flex items-center gap-1.5">
+                <Glyph name="mute" className="size-[1.05em]" />
+                Sound off
+              </span>
             </button>
           )}
         </div>

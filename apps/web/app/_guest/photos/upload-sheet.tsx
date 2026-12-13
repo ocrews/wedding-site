@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { MAX_BYTES, uploadOne } from './api';
+import { isHeicFile, toJpeg } from './heic';
 
 /**
  * "Add your photos": pick several, one optional caption, upload one at a time with progress.
@@ -29,11 +30,29 @@ export function UploadSheet({
     return () => window.removeEventListener('keydown', onKey);
   }, [busy, onClose]);
 
-  const pick = (list: FileList | null) => {
-    const chosen = Array.from(list ?? []).filter((f) => f.type.startsWith('image/'));
-    const big = chosen.filter((f) => f.size > MAX_BYTES).map((f) => `${f.name} is over 15 MB.`);
-    setErrors(big);
-    setFiles((cur) => [...cur, ...chosen.filter((f) => f.size <= MAX_BYTES)].slice(0, 20));
+  const pick = async (list: FileList | null) => {
+    const picked = Array.from(list ?? []).filter(
+      (f) => f.type.startsWith('image/') || isHeicFile(f),
+    );
+    const problems: string[] = [];
+    const chosen: File[] = [];
+    if (picked.some(isHeicFile)) setBusy('Preparing iPhone photos…');
+    for (const f of picked) {
+      let file = f;
+      if (isHeicFile(f)) {
+        try {
+          file = await toJpeg(f);
+        } catch {
+          problems.push(`${f.name} couldn’t be read. Try exporting it as a JPEG.`);
+          continue;
+        }
+      }
+      if (file.size > MAX_BYTES) problems.push(`${f.name} is over 15 MB.`);
+      else chosen.push(file);
+    }
+    setBusy(null);
+    setErrors(problems);
+    setFiles((cur) => [...cur, ...chosen].slice(0, 20));
   };
 
   const send = async () => {
@@ -85,12 +104,14 @@ export function UploadSheet({
         <input
           ref={input}
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif"
           multiple
           className="sr-only"
           onChange={(e) => {
-            pick(e.target.files);
-            e.target.value = '';
+            const list = e.target.files;
+            void pick(list).finally(() => {
+              e.target.value = '';
+            });
           }}
         />
         <div className="grid grid-cols-4 gap-2">

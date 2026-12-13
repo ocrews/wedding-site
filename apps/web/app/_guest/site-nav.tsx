@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ReelIcon } from './ornaments';
 import { openStory } from './story/gate';
 
 /**
- * Sticky sections strip: Front page plus one link per visible module (scroll-spy highlights the
- * one in view) and "▶ Our story" (watch it again). On phones the links scroll sideways.
+ * Sticky sections strip: Front page, "Welcome" (the welcome reel, marked with a film reel so it
+ * reads as a picture to watch), then one link per visible module (scroll-spy highlights the one in
+ * view). On phones the links scroll sideways; the strip's end fades out to say there's more.
  */
 export function SiteNav({
   tabs,
@@ -41,11 +43,22 @@ export function SiteNav({
       className="sticky top-0 z-20 border-b-[3px] border-double border-line bg-bg/95 shadow-[0_4px_12px_rgba(0,0,0,.5)] backdrop-blur"
     >
       <div className="mx-auto flex max-w-6xl items-center gap-2 px-3">
-        <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
-          {links.map((t) => {
+        <ul className="flex min-w-0 flex-1 gap-1 overflow-x-auto [mask-image:linear-gradient(90deg,#000_calc(100%-2.5rem),transparent)] [scrollbar-width:none]">
+          {links.map((t, n) => {
             const on = t.key === 'top' ? active === undefined : active === t.key;
             return (
-              <li key={t.key}>
+              <li key={t.key} className="contents">
+                {n === 1 && story && (
+                  <button
+                    type="button"
+                    onClick={openStory}
+                    aria-label="Watch A Word of Welcome"
+                    className="flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-2 py-3 text-xs font-bold uppercase tracking-[0.12em] text-accent hover:text-text"
+                  >
+                    <ReelIcon />
+                    Welcome
+                  </button>
+                )}
                 <a
                   href={`#${t.key}`}
                   aria-current={on ? 'true' : undefined}
@@ -58,17 +71,20 @@ export function SiteNav({
               </li>
             );
           })}
+          {links.length === 1 && story && (
+            <li>
+              <button
+                type="button"
+                onClick={openStory}
+                aria-label="Watch A Word of Welcome"
+                className="flex items-center gap-1.5 whitespace-nowrap px-2 py-3 text-xs font-bold uppercase tracking-[0.12em] text-accent"
+              >
+                <ReelIcon />
+                Welcome
+              </button>
+            </li>
+          )}
         </ul>
-        {story && (
-          <button
-            type="button"
-            onClick={openStory}
-            aria-label="Watch our story"
-            className="shrink-0 whitespace-nowrap px-2 py-3 text-xs font-bold uppercase tracking-[0.12em] text-accent hover:text-text"
-          >
-            ▶<span className="hidden sm:inline"> Our story</span>
-          </button>
-        )}
       </div>
     </nav>
   );

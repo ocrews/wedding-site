@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- gated images from our own API, not next/image */
 import { useEffect, useRef, useState } from 'react';
-import { loadLine, type Photo, src, tilt } from './api';
+import { loadLine, type Photo, src, tilt, creditOf } from './api';
 import { PhotoViewer } from './viewer';
 
 /** Stand-ins until the couple's first photos are approved: soft scenes, clearly not photos. */
@@ -147,7 +147,7 @@ export function Clothesline() {
           const label = isReal
             ? (p as Photo).caption
               ? `Open photo: ${(p as Photo).caption}`
-              : `Open photo from ${(p as Photo).credit}`
+              : `Open photo from ${creditOf(p as Photo)}`
             : (p as Placeholder).label;
           return (
             <li
@@ -203,8 +203,8 @@ export function Clothesline() {
                   aria-hidden
                   className="relative z-10 mx-auto -mb-2 block h-5 w-2.5 rounded-[2px] border border-[#5d4526] bg-[linear-gradient(90deg,#b8925c,#d9b47c,#a07a45)]"
                 />
-                <span className="block w-[5.6rem] bg-[#e9dfc4] p-1.5 pb-4 shadow-[2px_4px_0_rgba(0,0,0,.5),4px_10px_18px_rgba(0,0,0,.5)] transition group-hover:-translate-y-0.5 sm:w-28 sm:p-2 sm:pb-5">
-                  <span className="gz-halftone">
+                <span className="gz-print block w-[5.6rem] bg-[#e9dfc4] p-1.5 pb-4 shadow-[2px_4px_0_rgba(0,0,0,.5),4px_10px_18px_rgba(0,0,0,.5)] transition group-hover:-translate-y-0.5 sm:w-28 sm:p-2 sm:pb-5">
+                  <span className="gz-aged">
                     {isReal ? (
                       <img
                         src={src(p as Photo, 'thumb')}

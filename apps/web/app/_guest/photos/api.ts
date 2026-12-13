@@ -60,3 +60,15 @@ export async function deleteMine(id: string) {
   const res = await fetch(`/api/guest/photos/${id}`, { method: 'DELETE' });
   if (!res.ok && res.status !== 404) throw new Error('That didn’t delete. Try again.');
 }
+
+/**
+ * The couple's own uploads are credited "The couple" by default; guests see their names instead,
+ * taken from the site title ("A & B" → "A and B") so names never live in the repo.
+ */
+let coupleName: string | null = null;
+export function setCoupleName(title: string) {
+  coupleName = title.includes('&') ? title.replace(/\s*&\s*/, ' and ') : null;
+}
+export function creditOf(p: { credit: string }) {
+  return coupleName && /^the couple$/i.test(p.credit.trim()) ? coupleName : p.credit;
+}
