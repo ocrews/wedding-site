@@ -53,7 +53,7 @@ const EDITION_LABEL: Record<Edition, string> = {
 export function Masthead({ edition: ed, welcome }: { edition: Edition; welcome?: ReactNode }) {
   return (
     <div className="w-full text-center">
-      <div className="gz-smallcaps flex items-center justify-between gap-2 border-b border-line pb-1 text-[0.7rem] text-muted sm:text-xs">
+      <div className="gz-smallcaps flex items-center justify-between gap-2 border-b border-line pb-1 text-[0.72rem] font-bold text-text sm:text-sm">
         <span>Vol. I · No. 1</span>
         <span className="text-accent">{EDITION_LABEL[ed]}</span>
         <span>Price: one RSVP</span>
@@ -89,9 +89,17 @@ function status(h: Household) {
     : { text: 'received · regretfully declined', yes: false };
 }
 
-/** "Owen & Haley" → "Owen & Haley to wed under canvas"; any other title stands as it is. */
-export function headline(title: string) {
-  return title.includes('&') ? `${title} to wed under canvas` : title;
+/** The deck under the headline: "A & B to wed beneath the open sky" from the site title. */
+export function defaultDeck(title: string) {
+  return title.includes('&') ? `${title} to wed beneath the open sky` : undefined;
+}
+
+/** "Pat", "Pat & Lee", "Pat, Lee & Jo"; more than four guests: "Pat & Co." */
+export function greetingFor(h: Household) {
+  const names = h.invited.map((g) => g.firstName.trim()).filter(Boolean);
+  if (!names.length) return h.greeting;
+  if (names.length > 4) return `${names[0]} & Co.`;
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} & ${names.at(-1)}`;
 }
 
 /**
@@ -116,15 +124,18 @@ export function Hero({
   right?: ReactNode;
 }) {
   const s = status(household);
-  const subline = site.subline ?? weddingDay(site.weddingAt);
+  const day = weddingDay(site.weddingAt);
+  const dateLine = site.subline ?? (day ? `${day} · Celebration to follow` : undefined);
   const kicker = ed === 'tonight' ? 'Tonight! Tonight!' : (site.tagline ?? 'Extra! Extra!');
+  const deck = site.deck ?? defaultDeck(title);
+  const aside = site.aside ?? 'Dancing until the lamps go out, and somewhat after';
   return (
     <header className="flex flex-col gap-6 pt-4">
       <Masthead
         edition={ed}
         welcome={
           <>
-            Welcome, <span className="font-bold not-italic">{household.greeting}</span> · Your
+            Welcome, <span className="font-bold not-italic">{greetingFor(household)}</span> · Your
             reply: <span className={s.yes ? 'text-moss' : 'text-rave'}>{s.text}</span>
           </>
         }
@@ -137,17 +148,20 @@ export function Hero({
             id="site-title"
             className="gz-ink gz-press select-none font-display text-5xl uppercase leading-[0.95] sm:text-6xl"
           >
-            {headline(title)}
+            {site.headline ?? 'A Union Most Joyous'}
           </h1>
-          {/* The headline's stacked decks, as old front pages set them. */}
-          {subline && (
-            <p className="border-y border-line px-2 py-1.5 text-xs font-bold uppercase tracking-[0.18em]">
-              {subline} · <span className="whitespace-nowrap">Rave to follow</span>
+          {/* The headline's stacked decks, as old front pages set them (all editable in admin). */}
+          {deck && (
+            <p className="font-display text-xl uppercase leading-tight tracking-[0.04em] sm:text-2xl">
+              {deck}
             </p>
           )}
-          <p className="-mt-1 italic text-muted">
-            Dancing until the lamps go out, and somewhat after
-          </p>
+          {dateLine && (
+            <p className="border-y border-line px-2 py-1.5 text-xs font-bold uppercase tracking-[0.18em]">
+              {dateLine}
+            </p>
+          )}
+          {aside && <p className="-mt-1 italic text-muted">{aside}</p>}
           <TentArt className="mt-2 w-full max-w-md" />
           <Clothesline />
           <div className="mt-2 flex w-full flex-col gap-4 sm:flex-row">

@@ -2,6 +2,7 @@
 
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { THEMES } from '@wedding/schema/content';
+import { DEFAULT_CLIPS } from '../_guest/society';
 
 // Admin → Site & songs: theme preset, countdown date and hero lines; then the song request queue
 // (approve to share with every household, hide to keep it off the list).
@@ -11,6 +12,15 @@ interface Settings {
   weddingAt?: string;
   tagline?: string;
   subline?: string;
+  headline?: string;
+  deck?: string;
+  aside?: string;
+  clippings?: Clip[];
+}
+interface Clip {
+  head: string;
+  body: string;
+  picture: 'none' | 'chicken';
 }
 interface AdminSong {
   key: string;
@@ -89,7 +99,18 @@ function SettingsCard() {
       const weddingAt = when.date ? `${when.date}T${when.time}:00${when.offset}` : '';
       const out = await api<{ version: number }>('/site', 'PUT', {
         version: data.version,
-        settings: { ...s, weddingAt, tagline: s.tagline ?? '', subline: s.subline ?? '' },
+        settings: {
+          ...s,
+          weddingAt,
+          tagline: s.tagline ?? '',
+          subline: s.subline ?? '',
+          headline: s.headline ?? '',
+          deck: s.deck ?? '',
+          aside: s.aside ?? '',
+          ...(s.clippings
+            ? { clippings: s.clippings.filter((c) => c.head.trim() && c.body.trim()) }
+            : {}),
+        },
       });
       setMsg('Saved. Guests see it on their next page load.');
       setData({ ...data, version: out.version });
@@ -150,26 +171,36 @@ function SettingsCard() {
       <p className="-mt-2 text-xs text-muted">
         Drives the countdown. Leave the date empty to hide it.
       </p>
-      <label className="flex flex-col gap-1 text-sm">
-        Line above the names
-        <input
-          className={input}
-          maxLength={120}
-          value={s.tagline ?? ''}
-          placeholder="You’re invited to a party under the tent"
-          onChange={(e) => set({ tagline: e.target.value })}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        Line under the names
-        <input
-          className={input}
-          maxLength={120}
-          value={s.subline ?? ''}
-          placeholder="Defaults to the ceremony date"
-          onChange={(e) => set({ subline: e.target.value })}
-        />
-      </label>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 text-sm font-bold">Front-page headline</legend>
+        <p className="-mt-1 text-xs text-muted">
+          Leave a line empty to use the default shown in grey.
+        </p>
+        {(
+          [
+            ['tagline', 'Kicker (small line on top)', 'Extra! Extra!', 120],
+            ['headline', 'Headline', 'A Union Most Joyous', 120],
+            ['deck', 'Line under the headline', '<site title> to wed beneath the open sky', 160],
+            ['subline', 'Date line', '<ceremony date> · Celebration to follow', 120],
+            ['aside', 'Italic line', 'Dancing until the lamps go out, and somewhat after', 160],
+          ] as const
+        ).map(([key, label, placeholder, max]) => (
+          <label key={key} className="flex flex-col gap-1 text-sm">
+            {label}
+            <input
+              className={input}
+              maxLength={max}
+              value={s[key] ?? ''}
+              placeholder={placeholder}
+              onChange={(e) => set({ [key]: e.target.value })}
+            />
+          </label>
+        ))}
+      </fieldset>
+      <ClippingsEditor
+        clips={s.clippings ?? DEFAULT_CLIPS}
+        onChange={(clippings) => set({ clippings })}
+      />
       <div className="flex items-center gap-3">
         <button className={btn} type="submit">
           Save
@@ -181,6 +212,81 @@ function SettingsCard() {
         )}
       </div>
     </form>
+  );
+}
+
+/** The back page's pasted-on clippings: add, edit, reorder, remove (up to eight). */
+function ClippingsEditor({ clips, onChange }: { clips: Clip[]; onChange: (c: Clip[]) => void }) {
+  const put = (i: number, patch: Partial<Clip>) =>
+    onChange(clips.map((c, n) => (n === i ? { ...c, ...patch } : c)));
+  const move = (i: number, d: number) => {
+    const next = [...clips];
+    const [c] = next.splice(i, 1);
+    next.splice(i + d, 0, c!);
+    onChange(next);
+  };
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 text-sm font-bold">Clippings (end of the page)</legend>
+      {clips.map((c, i) => (
+        <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className={`${input} flex-1`}
+              maxLength={40}
+              value={c.head}
+              placeholder="Heading (e.g. Notice)"
+              aria-label={`Clipping ${i + 1} heading`}
+              onChange={(e) => put(i, { head: e.target.value })}
+            />
+            <select
+              className={`${input} w-auto`}
+              value={c.picture}
+              aria-label={`Clipping ${i + 1} drawing`}
+              onChange={(e) => put(i, { picture: e.target.value as Clip['picture'] })}
+            >
+              <option value="none">No drawing</option>
+              <option value="chicken">Chicken</option>
+            </select>
+            <button type="button" className={quiet} disabled={i === 0} onClick={() => move(i, -1)}>
+              ↑
+            </button>
+            <button
+              type="button"
+              className={quiet}
+              disabled={i === clips.length - 1}
+              onClick={() => move(i, 1)}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              className={quiet}
+              onClick={() => onChange(clips.filter((_, n) => n !== i))}
+            >
+              Remove
+            </button>
+          </div>
+          <textarea
+            className={input}
+            rows={3}
+            maxLength={400}
+            value={c.body}
+            aria-label={`Clipping ${i + 1} text`}
+            onChange={(e) => put(i, { body: e.target.value })}
+          />
+        </div>
+      ))}
+      {clips.length < 8 && (
+        <button
+          type="button"
+          className={`${quiet} self-start`}
+          onClick={() => onChange([...clips, { head: '', body: '', picture: 'none' }])}
+        >
+          + Add a clipping
+        </button>
+      )}
+    </fieldset>
   );
 }
 

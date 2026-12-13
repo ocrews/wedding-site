@@ -99,6 +99,22 @@ describe('story transcript cues', async () => {
     ]);
     expect(transcriptCues('', 30)).toEqual([]);
   });
+  it('front-page lines are optional text; clippings are validated and capped', () => {
+    const s = siteSettingsSchema.parse({
+      headline: '  A Union Most Joyous ',
+      deck: '',
+      clippings: [{ head: 'Notice', body: 'Hens at large.' }],
+    });
+    expect(s.headline).toBe('A Union Most Joyous');
+    expect(s.deck).toBeUndefined();
+    expect(s.clippings).toEqual([{ head: 'Notice', body: 'Hens at large.', picture: 'none' }]);
+    expect(siteSettingsSchema.parse({ clippings: [] }).clippings).toEqual([]);
+    const nine = Array.from({ length: 9 }, () => ({ head: 'x', body: 'y' }));
+    expect(siteSettingsSchema.safeParse({ clippings: nine }).success).toBe(false);
+    expect(siteSettingsSchema.safeParse({ clippings: [{ head: '', body: 'y' }] }).success).toBe(
+      false,
+    );
+  });
   it('story settings default to the 8-bit pages', () => {
     expect(storySettingsSchema.parse({})).toMatchObject({ mode: 'pages', names: '' });
   });

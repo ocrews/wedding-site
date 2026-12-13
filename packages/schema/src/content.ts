@@ -186,6 +186,14 @@ export type ThemeKey = (typeof THEMES)[number]['key'];
 const LEGACY_THEMES = ['lantern', 'meadow', 'rave'];
 
 /** Site settings (admin → Site). Real values live in the database, never the repo. */
+/** One pasted-on clipping on the back page (ADR-0017): a heading, the text, an optional drawing. */
+export const clippingSchema = z.object({
+  head: text(40),
+  body: text(400),
+  picture: z.enum(['none', 'chicken']).default('none'),
+});
+export type Clipping = z.infer<typeof clippingSchema>;
+
 export const siteSettingsSchema = z.object({
   theme: z
     .preprocess(
@@ -198,10 +206,18 @@ export const siteSettingsSchema = z.object({
     .datetime({ offset: true })
     .optional()
     .or(z.literal('').transform(() => undefined)),
-  /** Small line above the names. */
+  /** Small kicker above the headline ("Extra! Extra!"). */
   tagline: optionalText(120),
-  /** Line under the names (date / town). */
+  /** The date line under the headline; defaults to "<ceremony date> · Celebration to follow". */
   subline: optionalText(120),
+  /** The front-page headline; defaults to "A Union Most Joyous". */
+  headline: optionalText(120),
+  /** The deck under the headline; defaults to "<site title> to wed beneath the open sky". */
+  deck: optionalText(160),
+  /** The italic line at the bottom of the headline stack. */
+  aside: optionalText(160),
+  /** The back page's pasted-on clippings. Unset: the built-in three; empty: none. */
+  clippings: z.array(clippingSchema).max(8).optional(),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 export const DEFAULT_SITE: SiteSettings = siteSettingsSchema.parse({});
