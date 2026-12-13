@@ -139,7 +139,7 @@ export default async function Home() {
                   className={columnSpan(sec.key)}
                 />
               ))}
-              <SocietyPages />
+              <SocietyPages clips={site.clippings} />
             </div>
           </main>
           <footer className="gz-rule mx-4 flex flex-col items-center gap-2 py-6 text-center text-xs italic text-muted sm:mx-8">

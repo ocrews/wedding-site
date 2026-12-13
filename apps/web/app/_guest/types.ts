@@ -45,4 +45,8 @@ export interface SiteSettings {
   weddingAt?: string;
   tagline?: string;
   subline?: string;
+  headline?: string;
+  deck?: string;
+  aside?: string;
+  clippings?: { head: string; body: string; picture: 'none' | 'chicken' }[];
 }
